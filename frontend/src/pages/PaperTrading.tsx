@@ -1,3 +1,4 @@
+import { PageHeader } from "../components/PageHeader";
 import { useEffect, useState } from "react";
 import { DataTable, type Column } from "../components/DataTable";
 import { api } from "../services/api";
@@ -25,7 +26,7 @@ export default function PaperTrading() {
   const card = (label: string, value: string) => <div className="col-md-3"><div className="card stat-card"><div className="label">{label}</div><div className="value">{value}</div></div></div>;
   return (
     <div>
-      <h4>Paper Trading</h4>
+      <PageHeader title="Paper Trading" subtitle="Simulated execution with a separate trade ledger." />
       <div className="alert alert-info py-2 small">Simulated trades only. No orders are ever sent to a broker from this page or mode. Paper trades are stored separately from live records.</div>
       <div className="row g-3 mb-3">
         {card("Open trades", sum ? String(sum.open_trades) : "…")}{card("Closed trades", sum ? String(sum.closed_trades) : "…")}

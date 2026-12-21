@@ -1,3 +1,4 @@
+import { PageHeader } from "../components/PageHeader";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../services/api";
@@ -48,7 +49,7 @@ export default function PythonEditor() {
 
   return (
     <div>
-      <h4>Python Strategy Editor</h4>
+      <PageHeader title="Python Strategy Editor" subtitle="Write sandboxed strategy logic in Python." />
       <div className="alert alert-warning py-2 small">
         Runs in a restricted sandbox (no imports, files, network or broker access; time, CPU and memory limits). Output is only BUY / SELL / HOLD and passes the same risk checks as any strategy.
         Developer-supplied algorithms may be treated as vendor algos for regulatory purposes. See Compliance docs.

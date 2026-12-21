@@ -1,3 +1,5 @@
+import "@fontsource-variable/inter";
+import "@fontsource-variable/jetbrains-mono";
 import "bootstrap/dist/css/bootstrap.min.css";
 import "./theme.css";
 import React from "react";

@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { Icon } from "./Icon";
 import { Empty, ErrorState, Loading } from "./StateViews";
 
 export interface Column<T> { key: string; header: string; render?: (row: T) => ReactNode; value?: (row: T) => string | number }
@@ -31,23 +32,24 @@ export function DataTable<T>({ columns, rows, error, pageSize = 10, emptyMessage
 
   return (
     <div>
-      <input className="form-control form-control-sm mb-2" placeholder="Search…" value={q}
-        onChange={(e) => { setQ(e.target.value); setPage(0); }} aria-label="Search" />
+      <div className="table-search"><Icon name="search" />
+        <input className="form-control form-control-sm" placeholder="Search…" value={q}
+          onChange={(e) => { setQ(e.target.value); setPage(0); }} aria-label="Search" /></div>
       {view.length === 0 ? <Empty message={emptyMessage} /> : (
-        <table className="table table-sm table-hover align-middle">
+        <div className="table-wrap"><table className="table table-hover align-middle">
           <thead><tr>{columns.map((c) => (
             <th key={c.key} role="button" onClick={() => setSort({ key: c.key, dir: sort?.key === c.key && sort.dir === 1 ? -1 : 1 })}>
               {c.header}{sort?.key === c.key ? (sort.dir === 1 ? " ▲" : " ▼") : ""}
             </th>))}</tr></thead>
           <tbody>{view.slice(cur * pageSize, (cur + 1) * pageSize).map((r, i) => (
             <tr key={i}>{columns.map((c) => <td key={c.key}>{c.render ? c.render(r) : val(c, r)}</td>)}</tr>))}</tbody>
-        </table>)}
-      <div className="d-flex justify-content-between small text-secondary">
+        </table></div>)}
+      <div className="table-foot">
         <span>{view.length} rows</span>
-        <span>
-          <button className="btn btn-sm btn-outline-secondary me-1" disabled={cur === 0} onClick={() => setPage(cur - 1)}>Prev</button>
+        <span className="d-inline-flex align-items-center gap-2">
+          <button className="btn btn-sm btn-outline-secondary" disabled={cur === 0} onClick={() => setPage(cur - 1)}>Prev</button>
           {cur + 1} / {pages}
-          <button className="btn btn-sm btn-outline-secondary ms-1" disabled={cur >= pages - 1} onClick={() => setPage(cur + 1)}>Next</button>
+          <button className="btn btn-sm btn-outline-secondary" disabled={cur >= pages - 1} onClick={() => setPage(cur + 1)}>Next</button>
         </span>
       </div>
     </div>

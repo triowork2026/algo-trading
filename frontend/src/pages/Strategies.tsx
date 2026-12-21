@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DataTable, type Column } from "../components/DataTable";
+import { PageHeader } from "../components/PageHeader";
 import { api } from "../services/api";
 import { errMsg, type StrategyRow } from "../types/strategy";
 
@@ -34,11 +35,9 @@ export default function Strategies() {
 
   return (
     <div>
-      <div className="d-flex justify-content-between align-items-center mb-3">
-        <h4 className="m-0">Strategies</h4>
-        <div className="d-flex gap-2"><Link className="btn btn-primary btn-sm" to="/strategy-builder">New visual strategy</Link>
-          <Link className="btn btn-outline-primary btn-sm" to="/python-editor">New Python strategy</Link></div>
-      </div>
+      <PageHeader title="Strategies" subtitle="Manage, activate and monitor your visual and Python strategies."
+        actions={<><Link className="btn btn-primary" to="/strategy-builder">New visual strategy</Link>
+          <Link className="btn btn-outline-secondary" to="/python-editor">New Python strategy</Link></>} />
       <div className="card p-3"><DataTable columns={cols} rows={rows} error={error} emptyMessage="No strategies yet. Create one with the builder." /></div>
       <ConfirmDialog open={!!confirm} title="Activate strategy"
         body={`Activate "${confirm?.name}" in ${confirm?.execution_mode} mode? Signals will be generated; no live orders are placed by this action.`}

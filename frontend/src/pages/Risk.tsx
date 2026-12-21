@@ -1,3 +1,4 @@
+import { PageHeader } from "../components/PageHeader";
 import { useCallback, useEffect, useState } from "react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ErrorState, Loading } from "../components/StateViews";
@@ -49,7 +50,7 @@ export default function Risk() {
   const f = (k: string) => ({ value: form[k] ?? "", onChange: (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value }) });
   return (
     <div>
-      <h4>Risk Management</h4>
+      <PageHeader title="Risk Management" subtitle="Backend-enforced limits and the emergency kill switch." />
       {error && <div className="alert alert-danger py-2" role="alert">{error}</div>}
       {msg && <div className="alert alert-success py-2">{msg}</div>}
       {s.unconfigured.length > 0 && <div className="alert alert-warning py-2">Limits not configured: {s.unconfigured.join(", ")}. New entries are blocked until every limit is set (fail-closed).</div>}

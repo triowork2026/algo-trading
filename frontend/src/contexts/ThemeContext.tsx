@@ -1,11 +1,11 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 export const THEMES = [
-  { id: "dark", label: "Dark", base: "dark", swatch: "#0f1419" },
-  { id: "light", label: "Light", base: "light", swatch: "#f5f7fa" },
-  { id: "midnight", label: "Midnight Blue", base: "dark", swatch: "#0b1a33" },
-  { id: "terminal", label: "Terminal Green", base: "dark", swatch: "#031208" },
-  { id: "slate", label: "Slate", base: "light", swatch: "#e6e9ef" },
+  { id: "dark", label: "Dark", base: "dark", swatch: "#12161d", accent: "#4c8dff" },
+  { id: "light", label: "Light", base: "light", swatch: "#ffffff", accent: "#2f66f0" },
+  { id: "midnight", label: "Midnight Blue", base: "dark", swatch: "#0d1c3a", accent: "#38bdf8" },
+  { id: "terminal", label: "Terminal Green", base: "dark", swatch: "#08170d", accent: "#2fd16a" },
+  { id: "slate", label: "Slate", base: "light", swatch: "#f3f5f9", accent: "#4f46e5" },
 ] as const;
 export type ThemeId = (typeof THEMES)[number]["id"];
 

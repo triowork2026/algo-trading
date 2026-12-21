@@ -1,3 +1,4 @@
+import { PageHeader } from "../components/PageHeader";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ConditionGroupEditor } from "../components/ConditionEditor";
@@ -43,7 +44,7 @@ export default function StrategyBuilder() {
   const num = (v: string) => (v === "" ? null : Number(v));
   return (
     <div>
-      <h4>Strategy Builder</h4>
+      <PageHeader title="Strategy Builder" />
       <p className="text-secondary small">Builds a normalized, validated JSON rule set. No code is generated or executed from the browser. Long-only cash equity: entry = BUY, exit = SELL of an existing position.</p>
       {msg && <div className={`alert alert-${msg.ok ? "success" : "danger"} py-2`} role="alert">{msg.text}</div>}
       <div className="card p-3 mb-3">

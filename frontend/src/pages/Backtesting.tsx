@@ -1,3 +1,4 @@
+import { PageHeader } from "../components/PageHeader";
 import { useEffect, useState } from "react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { DataTable, type Column } from "../components/DataTable";
@@ -44,7 +45,7 @@ export default function Backtesting() {
 
   return (
     <div>
-      <h4>Backtesting</h4>
+      <PageHeader title="Backtesting" subtitle="Replay a strategy over historical data with realistic costs." />
       <div className="alert alert-warning py-2 small">Historical simulation only — not real trading and not indicative of future results. Fills happen at the next candle's open with slippage and costs. Default cost rates are illustrative; set them from your broker contract note.</div>
       {error && <div className="alert alert-danger py-2" role="alert">{error}</div>}
       <div className="card p-3 mb-3"><div className="row g-2">
