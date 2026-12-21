@@ -4,6 +4,8 @@ os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://algo:devpass@127.0.0
 os.environ["LOGIN_MAX_ATTEMPTS"] = "5"
 os.environ["BROKER"] = "mock"  # tests must never pick up a real broker from a local .env
 os.environ["DHAN_ENV"] = "sandbox"
+os.environ["DHAN_CLIENT_ID"] = ""      # never let tests see real credentials from a local .env
+os.environ["DHAN_ACCESS_TOKEN"] = ""
 
 import pytest
 from fastapi.testclient import TestClient

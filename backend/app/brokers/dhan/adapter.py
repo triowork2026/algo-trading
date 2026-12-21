@@ -39,7 +39,9 @@ EQUITY_SERIES = {"NSE": {"EQ"}, "BSE": {"A", "B"}}
 STATUS_MAP = {"TRANSIT": "OPEN", "PENDING": "OPEN", "MODIFIED": "OPEN", "TRIGGERED": "OPEN",
               "PART_TRADED": "PARTIAL", "TRADED": "FILLED", "REJECTED": "REJECTED",
               "CANCELLED": "CANCELLED", "EXPIRED": "CANCELLED"}
-_TAG_BAD = re.compile(r"[^a-zA-Z0-9_\-]")  # docs: max 30 chars; a-zA-Z0-9-_ (a space is listed in one table only)
+_TAG_BAD = re.compile(r"[^a-zA-Z0-9_\-]")  # docs: a-zA-Z0-9-_
+# Docs say correlationId max is 30 chars, but the SANDBOX rejects >25 with DH-905 (verified 2026-12-21). Use 25.
+MAX_TAG_LEN = 25
 
 
 class _Limiter:
@@ -214,7 +216,7 @@ class DhanBroker(BrokerAdapter):
 
     # ---------------------------------------------------------------- orders
     def normalize_tag(self, tag: str) -> str:
-        return _TAG_BAD.sub("", tag)[:30]  # Dhan correlationId: max 30 chars
+        return _TAG_BAD.sub("", tag)[:MAX_TAG_LEN]
 
     async def place_order(self, req: OrderRequest) -> str:
         if req.side not in ("BUY", "SELL") or req.quantity <= 0:
@@ -269,6 +271,22 @@ class DhanBroker(BrokerAdapter):
 
     async def get_order_status(self, broker_order_id: str) -> OrderInfo:
         return parse_order(await self._get_order_raw(broker_order_id))
+
+    async def find_order_by_tag(self, tag: str) -> OrderInfo | None:
+        """Order book first, then GET /orders/external/{correlationId}.
+        None only means "not seen" - it is NOT proof the order was never placed: on Dhan's SANDBOX both the order
+        book and the correlation lookup return nothing even for existing orders (verified 2026-12-21)."""
+        found = await super().find_order_by_tag(tag)
+        if found:
+            return found
+        try:
+            j = await self._request("GET", f"/orders/external/{self.normalize_tag(tag)}")
+        except BrokerAuthError:
+            raise
+        except BrokerError:
+            return None  # 404 / not found
+        j = j[0] if isinstance(j, list) and j else j
+        return parse_order(j) if isinstance(j, dict) and j.get("orderId") else None
 
     # ---------------------------------------------------------------- portfolio
     async def get_positions(self) -> list[PositionInfo]:

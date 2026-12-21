@@ -58,12 +58,12 @@ def test_production_requires_explicit_permission():
     with pytest.raises(BrokerError, match="disabled"):
         DhanBroker(CID, TOKEN, "production")
     assert make(lambda r: ok(FUND), "production", allow_production=True).base == "https://api.dhan.co/v2"
-    s = Settings(dhan_client_id=CID, dhan_access_token=TOKEN, dhan_env="production", live_trading_enabled=False)
+    s = Settings(_env_file=None, dhan_client_id=CID, dhan_access_token=TOKEN, dhan_env="production", live_trading_enabled=False)
     with pytest.raises(BrokerError):
         get_broker("dhan", s)
-    assert get_broker("dhan", Settings(dhan_client_id=CID, dhan_access_token=TOKEN)).is_sandbox
+    assert get_broker("dhan", Settings(_env_file=None, dhan_client_id=CID, dhan_access_token=TOKEN)).is_sandbox
     with pytest.raises(BrokerAuthError):
-        get_broker("dhan", Settings())  # no credentials
+        get_broker("dhan", Settings(_env_file=None))  # no credentials
 
 
 def test_funds_parse():
@@ -85,7 +85,7 @@ def test_place_order_body_and_tag_normalization():
     assert body == {"dhanClientId": CID, "transactionType": "BUY", "exchangeSegment": "NSE_EQ", "productType": "CNC",
                     "orderType": "MARKET", "validity": "DAY", "securityId": "14366", "quantity": 5,
                     "disclosedQuantity": 0, "price": 0, "triggerPrice": 0, "afterMarketOrder": False,
-                    "correlationId": "a" * 30}
+                    "correlationId": "a" * 25}
     run(b.place_order(OrderRequest("500325", "BSE", "SELL", 1, "LIMIT", D("101.5"), "INTRADAY", "k!@ y#")))
     assert sent["b"]["exchangeSegment"] == "BSE_EQ" and sent["b"]["price"] == 101.5 and sent["b"]["correlationId"] == "ky"
 
@@ -136,9 +136,9 @@ def test_order_status_mapping_and_fills():
 
 
 def test_find_order_by_tag_after_timeout_scenario():
-    book = [{**ORDER, "orderId": "7", "correlationId": "x" * 30, "orderStatus": "TRADED", "filledQty": 10}]
+    book = [{**ORDER, "orderId": "7", "correlationId": "x" * 25, "orderStatus": "TRADED", "filledQty": 10}]
     b = make(lambda r: ok(book))
-    found = run(b.find_order_by_tag("x" * 64))  # long idempotency key normalizes to 30 chars, as when placing
+    found = run(b.find_order_by_tag("x" * 64))  # long idempotency key normalizes to 25 chars, as when placing
     assert found and found.broker_order_id == "7" and found.status == "FILLED"
     assert run(make(lambda r: ok([])).find_order_by_tag("nope")) is None
 
@@ -245,3 +245,21 @@ def test_get_instruments_downloads_once_and_caches():
 def test_stream_not_implemented_yet():
     with pytest.raises(NotImplementedError):
         make(lambda r: ok({})).connect_market_stream()
+
+
+def test_find_by_tag_falls_back_to_external_lookup_and_treats_404_as_not_seen():
+    def h(req):
+        if req.url.path.endswith("/orders"):
+            return ok([])  # empty book (as on the sandbox)
+        if "/orders/external/" in req.url.path:
+            return ok([{**ORDER, "orderId": "9", "correlationId": "k" * 25}])
+        raise AssertionError(req.url.path)
+    found = run(make(h).find_order_by_tag("k" * 64))
+    assert found and found.broker_order_id == "9"
+    def h404(req):
+        return ok([]) if req.url.path.endswith("/orders") else httpx.Response(404, json={"errorCode": "DH-906", "errorMessage": "x"})
+    assert run(make(h404).find_order_by_tag("zzz")) is None
+    def h401(req):
+        return ok([]) if req.url.path.endswith("/orders") else httpx.Response(401, json={"errorCode": "DH-901"})
+    with pytest.raises(BrokerAuthError):
+        run(make(h401).find_order_by_tag("zzz"))

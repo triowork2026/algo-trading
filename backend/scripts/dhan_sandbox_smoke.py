@@ -46,11 +46,13 @@ async def main() -> None:
             tag = uuid.uuid4().hex
             oid = await b.place_order(OrderRequest(ins.broker_token, "NSE", "BUY", 1, tag=tag))
             print("placed sandbox order:", oid)
-            print("found by tag:", await b.find_order_by_tag(tag))
+            print("found by tag:", await b.find_order_by_tag(tag), "(None is EXPECTED on the sandbox: its order book/lookup are empty)")
+            print("status by id:", await b.get_order_status(oid))
     await b.aclose()
 
 
 try:
     asyncio.run(main())
 except BrokerError as e:
-    raise SystemExit(f"FAILED: {e}\n(HTTP 400 'Invalid Token' on sandbox usually means a production token was used; sandbox needs a separate token from cloud.dhanhq.co)")
+    hint = ("\n(sandbox needs its own token from cloud.dhanhq.co, not a production token)" if "Invalid Token" in str(e) else "")
+    raise SystemExit(f"FAILED: {e}{hint}")
