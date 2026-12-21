@@ -22,7 +22,7 @@ export const NAV: NavItem[] = [
   { path: "/trade-history", label: "Trade History", phase: "Phase 5", icon: "history", group: "Portfolio", ready: true },
   { path: "/risk", label: "Risk Management", phase: "Phase 4", icon: "shield", group: "Control", ready: true },
   { path: "/reports", label: "Reports", phase: "Phase 6", icon: "report", group: "Control", ready: true },
-  { path: "/broker", label: "Broker Connection", phase: "Phase 2", icon: "plug", group: "System", ready: false },
+  { path: "/broker", label: "Broker Connection", phase: "Phase 2", icon: "plug", group: "System", ready: true },
   { path: "/system", label: "System Monitoring", phase: "Phase 6", icon: "pulse", group: "System", ready: true },
   { path: "/settings", label: "Settings", phase: "Phase 6", icon: "gear", group: "System", ready: true },
 ];

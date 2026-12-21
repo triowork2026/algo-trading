@@ -96,3 +96,28 @@ def test_alert_when_active_strategy_has_no_worker(ac, db):
     assert any("strategy worker has never reported" in a for a in ac.get("/api/v1/system/status").json()["alerts"])
     heartbeat.beat(db, "strategy_loop", "running 1 strategies")
     assert not any("strategy worker" in a.lower() for a in ac.get("/api/v1/system/status").json()["alerts"])
+
+
+def test_broker_connection_view_and_test(ac, db, monkeypatch):
+    c = ac.get("/api/v1/broker/connection").json()
+    assert c["simulated"] and c["target"] == "mock" and c["capabilities"]["protective_orders"] and c["instruments"] == 0
+    t = ac.post("/api/v1/broker/test").json()
+    assert t["ok"] and t["account"]["client_id"] and "available" in t["account"]
+    from app.core import config
+    monkeypatch.setenv("BROKER", "dhan"); monkeypatch.setenv("DHAN_ENV", "sandbox")
+    monkeypatch.setenv("DHAN_CLIENT_ID", ""); monkeypatch.setenv("DHAN_ACCESS_TOKEN", "")
+    config.get_settings.cache_clear()
+    try:
+        c = ac.get("/api/v1/broker/connection").json()
+        assert c["target"] == "sandbox" and not c["credentials"]["order_token"] and not c["capabilities"]["protective_orders"]
+        t = ac.post("/api/v1/broker/test").json()
+        assert t["ok"] is False and t["error"] and "token" not in t["error"].lower().replace("access token", "")
+    finally:
+        monkeypatch.setenv("BROKER", "mock"); config.get_settings.cache_clear()
+    for p in ("/broker/connection",):
+        pass
+
+
+def test_broker_endpoints_require_auth(client):
+    assert client.get("/api/v1/broker/connection").status_code == 401
+    assert client.post("/api/v1/broker/test").status_code == 401

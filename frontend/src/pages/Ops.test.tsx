@@ -25,3 +25,15 @@ test("Reports labels demo data and gross P&L", async () => {
   await waitFor(() => expect(screen.getByText(/Demo data/)).toBeInTheDocument());
   expect(screen.getByText(/gross: before brokerage/)).toBeInTheDocument();
 });
+
+test("Broker Connection explains the simulator and never shows credentials", async () => {
+  const { default: BC } = await import("./BrokerConnection");
+  vi.spyOn(api, "get").mockResolvedValue({ data: { broker: "zerodha", simulated: true, target: "mock", environment: null, live_trading_enabled: false,
+    credentials: { order_client_id: false, order_token: false, feed_client_id: false, feed_token: false },
+    capabilities: { protective_orders: true, live_feed: false }, market_feed: null, instruments: 3,
+    note: "zerodha runs on the built-in simulator: synthetic data, no connection to that broker." } });
+  render(<BC />);
+  await waitFor(() => expect(screen.getAllByText(/built-in simulator/).length).toBeGreaterThan(0));
+  expect(screen.getByRole("button", { name: "Test connection" })).toBeInTheDocument();
+  expect(screen.getAllByText("not set").length).toBe(4);
+});
