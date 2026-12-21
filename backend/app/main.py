@@ -13,7 +13,7 @@ async def _demo_price_feed() -> None:
     from app.brokers.registry import get_broker
     from app.execution.prices import prices
     from decimal import Decimal
-    broker = get_broker("mock")
+    broker = get_broker(get_settings().broker)
     while True:
         for tok, px in list(broker._prices.items()):
             prices.set(tok, Decimal(str(round(px, 2))))
@@ -23,7 +23,7 @@ async def _demo_price_feed() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     s = get_settings()
-    task = asyncio.create_task(_demo_price_feed()) if s.broker == "mock" and s.demo_mode else None
+    task = asyncio.create_task(_demo_price_feed()) if s.is_simulated and s.demo_mode else None
     yield
     if task:
         task.cancel()

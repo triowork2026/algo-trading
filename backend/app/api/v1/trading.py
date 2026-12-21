@@ -378,7 +378,8 @@ def reject_signal(sid: str, user: User = Depends(current_user), db: Session = De
 def list_positions(user: User = Depends(current_user), db: Session = Depends(get_db)):
     rows = db.execute(select(Position, Instrument).join(Instrument, Instrument.id == Position.instrument_id)
                       .where(Position.quantity != 0).order_by(Instrument.symbol)).all()
-    from app.execution.prices import prices
+    from app.execution.prices import price_source
+    prices = price_source(db)
     out = []
     for p, i in rows:
         px = prices.get(i.broker_token)

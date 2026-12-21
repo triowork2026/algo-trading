@@ -14,7 +14,7 @@ from app.api.deps import current_user
 from app.core.config import get_settings
 from app.database.session import get_db
 from app.execution import compliance
-from app.execution.prices import prices
+from app.execution.prices import price_source
 from app.models import AuditLog, Instrument, Order, Strategy, SystemEvent, Trade, User
 from app.services import heartbeat, risk_service
 
@@ -80,7 +80,7 @@ def summary(frm: date | None = Query(None, alias="from"), to: date | None = None
     ords = dict(db.execute(select(Order.status, func.count()).where(Order.created_at >= a, Order.created_at < b).group_by(Order.status)).all())
     closed = wins + losses
     return {"from": a.date().isoformat(), "to": (b - timedelta(days=1)).date().isoformat(), "note": GROSS_NOTE,
-            "is_demo_data": get_settings().broker == "mock",
+            "is_demo_data": get_settings().is_simulated,
             "trades": len(trades), "turnover": str(turnover), "realized_pnl": str(total), "wins": wins, "losses": losses,
             "win_rate_pct": round(100 * wins / closed, 1) if closed else None,
             "orders_by_status": ords, "daily": curve,
@@ -124,7 +124,8 @@ def status(user: User = Depends(current_user), db: Session = Depends(get_db)):
     rs = risk_service.get_settings(db, user)
     unknown = db.scalar(select(func.count()).select_from(Order).where(Order.status == "UNKNOWN"))
     active = db.scalar(select(func.count()).select_from(Order).where(Order.status.in_(("PENDING", "SUBMITTED", "OPEN", "PARTIAL"))))
-    ages = [a for _, a in (prices.get(t) or (None, None) for t in {i.broker_token for i in db.scalars(select(Instrument))}) if a is not None]
+    src = price_source(db)
+    ages = [a for _, a in (src.get(t) or (None, None) for t in {i.broker_token for i in db.scalars(select(Instrument))}) if a is not None]
     errs = db.scalar(select(func.count()).select_from(SystemEvent).where(
         SystemEvent.level.in_(("ERROR", "WARN")), SystemEvent.created_at >= now - timedelta(hours=24), ~SystemEvent.component.like("heartbeat:%")))
     alerts = []
@@ -133,6 +134,11 @@ def status(user: User = Depends(current_user), db: Session = Depends(get_db)):
     if rs.kill_switch: alerts.append("Kill switch is ACTIVE")
     if "execution_loop" not in workers: alerts.append("Execution worker has never reported; reconciliation may not be running")
     elif not workers["execution_loop"]["healthy"]: alerts.append("Execution worker heartbeat is stale")
+    if not st.is_simulated:
+        mw = workers.get("market_loop")
+        if mw is None: alerts.append("Market worker has never reported: no live prices, orders will be blocked as STALE_PRICE")
+        elif not mw["healthy"]: alerts.append("Market worker heartbeat is stale")
+        elif mw["message"].startswith("idle"): alerts.append("Market worker is idle: no DHAN_FEED_* credentials configured, so there are no live prices")
     return {"database": db_ok, "broker": st.broker, "target": compliance.target_of_settings(st), "demo_mode": st.demo_mode,
             "live_trading_enabled": st.live_trading_enabled, "kill_switch": rs.kill_switch, "workers": workers,
             "orders": {"active": active, "unknown": unknown},
@@ -169,6 +175,6 @@ def effective_settings(user: User = Depends(current_user)):
     s = get_settings()
     return {"broker": s.broker, "dhan_env": s.dhan_env,
             "target": compliance.target_of_settings(s), "live_trading_enabled": s.live_trading_enabled, "demo_mode": s.demo_mode,
-            "credentials": {"dhan_client_id": bool(s.dhan_client_id), "dhan_access_token": bool(s.dhan_access_token), "postback_secret": bool(s.postback_secret)},
+            "credentials": {"dhan_client_id": bool(s.dhan_client_id), "dhan_access_token": bool(s.dhan_access_token), "dhan_feed_access_token": bool(s.dhan_feed_access_token), "postback_secret": bool(s.postback_secret)},
             "signal_max_age_s": s.signal_max_age_s,
             "note": "Read-only. Change these in the server's .env and restart; secrets are never shown or editable here."}

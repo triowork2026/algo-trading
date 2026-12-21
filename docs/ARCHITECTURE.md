@@ -61,11 +61,14 @@ Single user seeded via CLI (no registration). Argon2 hashes, short-lived JWT in 
 - `ExecutionService.submit`: idempotency key → compliance gate → broker identity check → risk validation → persist PENDING (committed before the broker call) → place. A timeout marks the order `UNKNOWN` and is recovered by looking the order up by tag; it is **never resent**. Dhan sandbox's order book is empty, so "not found" means "not seen", not "not placed": UNKNOWN orders need operator review.
 - Fills become `Trade` rows and update `Position`; `reconcile_orders` and `reconcile_positions` (broker wins, discrepancies audited). `app/workers/execution_loop.py` runs both every 30 s (docker `execution-worker`).
 - Manual strategies produce signals the client approves in the UI; `auto` strategies go through `AutoExecutor` with the stricter gate (broker written confirmation + algo status).
-- Prices: in-process `PriceStore`; demo mode feeds it from the mock broker. With BROKER=dhan there is no live price feed yet, so orders are blocked as STALE_PRICE until the Dhan market feed is built.
-- Not implemented: live protective SL/target orders, Dhan WebSocket feed and order-update stream.
+- Prices: `execution/prices.py`. The market worker writes `latest_prices` (Postgres); the API reads the freshest of the in-process demo store and that table. No feed credentials means no prices, so real-broker orders are blocked as STALE_PRICE.
+- Not implemented: live protective SL/target orders and the Dhan order-update stream.
 
 ## Phase 6: operations
 - Reports are computed from this app's `trades`/`orders` (broker-reported fills). P&L is gross of brokerage, charges and taxes and is labelled as such; it is not a contract note or tax document.
 - Workers write a heartbeat (`services/heartbeat.py`, one row per worker updated in place). `/system/status` turns stale or missing heartbeats, UNKNOWN orders and an active kill switch into explicit alerts instead of reporting green.
 - Settings are read-only in the UI; secrets live only in the server `.env`.
 - Not yet: market-data and strategy workers do not report heartbeats (they are not wired yet); email/Telegram alerting; scheduled report generation.
+
+## Market data worker (`app/workers/market_loop.py`)
+Dhan feed (`brokers/dhan/feed.py`, parser + reconnecting stream) -> `MarketDataService` (candle aggregation, reconnect/backoff) -> `latest_prices` + `market_candles`. The strategy runner is still not attached to a live process.

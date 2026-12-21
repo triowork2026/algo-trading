@@ -55,6 +55,15 @@ class Instrument(Base):
     __table_args__ = (UniqueConstraint("exchange", "symbol"),)
 
 
+class LatestPrice(Base):
+    """Last traded price per broker token, written by the market worker and read by the API (separate processes)."""
+    __tablename__ = "latest_prices"
+    broker_token: Mapped[str] = mapped_column(String(32), primary_key=True)
+    price: Mapped[Decimal] = mapped_column(Money)
+    price_ts: Mapped[datetime] = mapped_column(DateTime(timezone=True))   # exchange last-trade time (capped at receipt time)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class MarketCandle(Base):
     __tablename__ = "market_candles"
     id: Mapped[uuid.UUID] = _uuid_pk()

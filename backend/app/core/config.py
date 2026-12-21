@@ -4,6 +4,11 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+# Brokers that run on the built-in simulator: no connection to a real broker, all data synthetic.
+SIMULATED_BROKERS = ("mock", "zerodha", "upstox")
+KNOWN_BROKERS = SIMULATED_BROKERS + ("dhan",)
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
@@ -26,9 +31,19 @@ class Settings(BaseSettings):
     # DhanHQ (secrets come from env only; never committed, never logged)
     dhan_client_id: str = ""
     dhan_access_token: str = ""
+    # Live market feed (read-only). Needs a token with the Data API plan; the sandbox has no feed. Kept separate from the order token.
+    dhan_feed_client_id: str = ""
+    dhan_feed_access_token: str = ""
+    feed_symbols: str = ""           # extra symbols to stream, e.g. "NSE:RELIANCE,NSE:TCS" (open positions and risk allow-list are added)
     dhan_env: str = "sandbox"  # sandbox | production (production also requires LIVE_TRADING_ENABLED=true)
 
+    @property
+    def is_simulated(self) -> bool:
+        return self.broker in SIMULATED_BROKERS
+
     def assert_production_safe(self) -> None:
+        if self.broker not in KNOWN_BROKERS:
+            raise RuntimeError(f"unknown BROKER {self.broker!r}; use one of {', '.join(KNOWN_BROKERS)}")
         if self.env == "production":
             if self.secret_key.startswith("change-me"):
                 raise RuntimeError("SECRET_KEY must be set in production")
@@ -44,6 +59,8 @@ class Settings(BaseSettings):
                 raise RuntimeError("LIVE_TRADING_ENABLED requires a real broker (BROKER=dhan)")
             if self.broker == "dhan" and not (self.dhan_client_id and self.dhan_access_token):
                 raise RuntimeError("BROKER=dhan requires DHAN_CLIENT_ID and DHAN_ACCESS_TOKEN")
+            if self.dhan_feed_access_token and not self.dhan_feed_client_id:
+                raise RuntimeError("DHAN_FEED_ACCESS_TOKEN requires DHAN_FEED_CLIENT_ID")
             if self.postback_secret and len(self.postback_secret) < 24:
                 raise RuntimeError("POSTBACK_SECRET must be at least 24 characters")
 

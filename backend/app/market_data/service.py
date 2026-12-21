@@ -3,7 +3,7 @@ import logging
 from collections.abc import Callable
 from decimal import Decimal
 
-from app.brokers.base import BrokerAdapter, Tick
+from app.brokers.base import BrokerAdapter, BrokerAuthError, Tick
 from app.market_data.candles import Candle, CandleAggregator
 from app.market_data.feed_monitor import FeedMonitor
 from app.market_data.sessions import MarketCalendar
@@ -44,6 +44,10 @@ class MarketDataService:
                         break
             except asyncio.CancelledError:
                 raise
+            except BrokerAuthError as e:
+                # bad/expired token or missing Data API plan: hammering the server risks a block, so wait long
+                log.error("market stream authentication problem: %s", str(e)[:200])
+                backoff = max(backoff, 120.0)
             except Exception:  # noqa: BLE001 - any stream failure triggers reconnect
                 log.exception("market stream failed")
             self.monitor.connected = False

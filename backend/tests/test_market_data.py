@@ -122,8 +122,9 @@ def test_mock_requires_auth_and_is_flagged():
     b = MockBroker(); assert b.is_mock
     with pytest.raises(BrokerError):
         run(b.get_funds())
-    with pytest.raises(NotImplementedError):
-        get_broker("upstox")
+    assert get_broker("upstox").is_mock           # simulated; never talks to Upstox
+    with pytest.raises(ValueError):
+        get_broker("nonexistent")
 
 
 def test_mock_order_flow_and_timeout_semantics():

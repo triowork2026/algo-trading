@@ -49,3 +49,16 @@ Not implemented: live market WebSocket, order-update WebSocket / postback (recon
 
 ## Credential handling
 Entered via environment only, never returned by the API, never logged. Passwords, PINs, TOTP secrets and OTPs are never stored.
+
+
+## Simulated brokers: mock, zerodha, upstox
+`BROKER=mock` (default), `BROKER=zerodha` and `BROKER=upstox` all run on the **built-in simulator**: synthetic prices and instruments (DEMOA/DEMOB/DEMOC), orders that fill instantly, failure hooks for timeout drills. **No connection is made to Zerodha or Upstox and no credentials are read for them**; the names exist so the whole application can be set up and exercised as if for those brokers. They are never treated as production (not gated, never touch real money), and the UI labels the data as demo. Real adapters for them are not built.
+
+## Dhan live market feed (read-only)
+Implemented from the official Live Market Feed page: `wss://api-feed.dhan.co`, Quote subscription (RequestCode 17), little-endian binary packets, ≤100 instruments per message, 5000 per connection.
+- Needs a token **with the Data API plan** (the sandbox has no feed, so this uses a production token). Put it in `DHAN_FEED_CLIENT_ID` / `DHAN_FEED_ACCESS_TOKEN` in the server `.env` only. Dhan tokens are not scoped to data; treat it as a trading secret and never paste it in chat or logs (the feed code never logs the URL that carries it and never calls an order endpoint). Order credentials stay separate (sandbox by default).
+- `market-worker` streams `FEED_SYMBOLS` + the risk allow-list + open positions (re-evaluated every 30 s), writes the latest price per token to `latest_prices` (the API reads it for stale-price protection), stores completed candles, and reports a heartbeat. Without credentials it idles and System Monitoring says so.
+- Price age is measured from the exchange's last-trade time. Ticks stamped >10 min in the future are dropped (counted in the heartbeat). A token listed on both NSE and BSE streams the NSE one only.
+- Auth failures (806-810) back off 2 minutes instead of hammering the server (code 805 warns of blocking).
+- **Not yet verified with live data** (no Data API plan was available): the epoch convention of last-trade time, and whether one WebSocket message can carry several packets (the parser handles both). Run it against the real feed outside market hours and during a session before trusting prices for live orders.
+- Not implemented: Dhan live order-update WebSocket (reconciliation polls every 30 s instead), market depth, index/F&O packets.

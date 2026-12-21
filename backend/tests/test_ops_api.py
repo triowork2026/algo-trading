@@ -74,3 +74,17 @@ def test_audit_and_events_and_settings_never_expose_secrets(ac, db, monkeypatch)
         assert r.json()["credentials"]["dhan_access_token"] is True and "super-secret" not in r.text
     finally:
         monkeypatch.delenv("DHAN_ACCESS_TOKEN"); config.get_settings.cache_clear()
+
+
+def test_market_worker_alerts_only_for_real_brokers(ac, db, monkeypatch):
+    from app.core import config
+    assert not any("Market worker" in a for a in ac.get("/api/v1/system/status").json()["alerts"])   # mock: no feed expected
+    monkeypatch.setenv("BROKER", "dhan"); config.get_settings.cache_clear()
+    try:
+        assert any("never reported" in a and "Market" in a for a in ac.get("/api/v1/system/status").json()["alerts"])
+        heartbeat.beat(db, "market_loop", "idle: no feed credentials configured")
+        assert any("idle" in a for a in ac.get("/api/v1/system/status").json()["alerts"])
+        heartbeat.beat(db, "market_loop", "streaming 2 instruments")
+        assert not any("Market worker" in a for a in ac.get("/api/v1/system/status").json()["alerts"])
+    finally:
+        monkeypatch.setenv("BROKER", "mock"); config.get_settings.cache_clear()

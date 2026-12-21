@@ -10,5 +10,6 @@ router = APIRouter(prefix="/broker", tags=["broker"])
 @router.get("/status")
 def status(user: User = Depends(current_user)):
     s = get_settings()
-    return {"broker": s.broker, "is_mock": s.broker == "mock", "live_trading_enabled": s.live_trading_enabled,
-            "note": "Mock broker returns synthetic demo data only." if s.broker == "mock" else ""}
+    return {"broker": s.broker, "is_mock": s.is_simulated, "live_trading_enabled": s.live_trading_enabled,
+            "note": (f"{s.broker} runs on the built-in simulator: synthetic demo data, no connection to that broker."
+                     if s.is_simulated else "")}

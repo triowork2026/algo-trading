@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.brokers.base import BrokerAdapter, BrokerError, BrokerTimeout, OrderInfo, OrderRequest
 from app.core.config import Settings, get_settings
 from app.execution import compliance
-from app.execution.prices import PriceStore, prices as global_prices
+from app.execution.prices import PriceStore, price_source
 from app.market_data.sessions import IST, MarketCalendar
 from app.models import (AuditLog, BrokerAccount, ExecutionLog, Instrument, Order, OrderEvent, Position, SystemEvent,
                         Trade, TradeSignal, User)
@@ -41,7 +41,7 @@ class ExecutionService:
         self.db, self.broker = db, broker
         self.settings = settings or get_settings()
         self.cal = calendar or MarketCalendar()
-        self.prices = price_store or global_prices
+        self.prices = price_store or price_source(db)
         self.clock = clock or (lambda: datetime.now(timezone.utc))
         self.target = compliance.target_of(broker)
 

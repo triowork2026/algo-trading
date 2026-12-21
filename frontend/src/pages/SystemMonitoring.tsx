@@ -47,7 +47,7 @@ export default function SystemMonitoring() {
           {Object.keys(s.workers).length === 0 ? <div className="small text-secondary">No worker has reported yet.</div> : Object.entries(s.workers).map(([n, w]) => (
             <div key={n} className="small">{n}: {ok(w.healthy)} · last heartbeat {w.age_s}s ago · {w.message}</div>))}
           <div className="small text-secondary mt-2">Price feed: {s.price_feed.instruments_with_price} instrument(s) with a price{s.price_feed.freshest_age_s !== null ? `, freshest ${s.price_feed.freshest_age_s}s old` : ""}.
-            {s.broker !== "mock" && s.price_feed.instruments_with_price === 0 ? " No live market feed is connected for this broker yet." : ""}</div></div>
+            {s.target !== "mock" && s.price_feed.instruments_with_price === 0 ? " No live market feed is connected for this broker yet." : ""}</div></div>
       </>}
       <div className="card p-3 mb-3"><h6>Recent system events</h6><DataTable columns={evCols} rows={ev} emptyMessage="No warnings or errors recorded." /></div>
       <div className="card p-3"><h6>Audit log</h6><DataTable columns={auCols} rows={au} emptyMessage="No audit entries." /></div>

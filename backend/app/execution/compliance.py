@@ -26,7 +26,7 @@ def target_of(broker) -> str:
 
 
 def target_of_settings(settings: Settings) -> str:
-    if settings.broker == "mock":
+    if settings.is_simulated:
         return "mock"
     return "sandbox" if settings.dhan_env == "sandbox" else "production"
 

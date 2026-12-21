@@ -27,7 +27,7 @@ Cron: `30 18 * * * /opt/algotrade/deployment/scripts/backup.sh`. Copy `backups/`
 - [ ] Static IP registered with the broker and recorded under Risk → compliance checklist; operator acknowledgement recorded.
 - [ ] For automatic strategies: written broker confirmation reference recorded, algo registration status set.
 - [ ] Every risk limit set (the engine blocks entries while any is unset); limits are small for the first live days.
-- [ ] A real live price feed exists (**not built yet**: with BROKER=dhan, orders are blocked as STALE_PRICE). Do not go live until this is implemented and verified.
+- [ ] The Dhan live feed is configured (`DHAN_FEED_*`, Data API plan) and has been **verified against real data** (timestamps, prices vs the broker app, System Monitoring shows the market worker streaming). The parser is written from the docs but unverified with live data.
 - [ ] Live protective stop/target orders (**not built yet**): manage exits manually or with Exit.
 - [ ] `deployment/scripts/preflight.sh` passes; backups tested; the kill-switch drill done once.
 - [ ] Then, and only then, set `LIVE_TRADING_ENABLED=true`, `DHAN_ENV=production` with the production token, restart, and verify **System Monitoring** shows target `production`.
