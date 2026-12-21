@@ -16,6 +16,7 @@ from app.core.logging import configure_logging
 from app.database.session import get_db
 from app.execution.service import ExecutionService
 from app.models import User
+from app.services import heartbeat
 
 log = logging.getLogger("execution_loop")
 
@@ -31,12 +32,21 @@ async def tick() -> dict:
             user = db.scalars(select(User).order_by(User.created_at)).first()
             if user:
                 out["positions"] = await svc.reconcile_positions(user)
+            heartbeat.beat(db, "execution_loop", "reconcile ok")
             return out
         finally:
             close = getattr(broker, "aclose", None)
             if close:
                 await close()
 
+    finally:
+        db.close()
+
+
+def _beat_failed(msg: str) -> None:
+    db = next(get_db())
+    try:
+        heartbeat.beat(db, "execution_loop", msg)
     finally:
         db.close()
 
@@ -54,6 +64,7 @@ async def main(interval_s: float = 30.0) -> None:
                      len(r.get("positions", {}).get("discrepancies", [])))
         except BrokerError as e:
             log.warning("reconcile skipped, broker error: %s", str(e)[:200])
+            _beat_failed(f"broker error: {str(e)[:150]}")
         except Exception:  # noqa: BLE001 - the loop must survive anything
             log.exception("reconcile failed")
         try:

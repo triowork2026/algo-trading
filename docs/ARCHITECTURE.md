@@ -63,3 +63,9 @@ Single user seeded via CLI (no registration). Argon2 hashes, short-lived JWT in 
 - Manual strategies produce signals the client approves in the UI; `auto` strategies go through `AutoExecutor` with the stricter gate (broker written confirmation + algo status).
 - Prices: in-process `PriceStore`; demo mode feeds it from the mock broker. With BROKER=dhan there is no live price feed yet, so orders are blocked as STALE_PRICE until the Dhan market feed is built.
 - Not implemented: live protective SL/target orders, Dhan WebSocket feed and order-update stream.
+
+## Phase 6: operations
+- Reports are computed from this app's `trades`/`orders` (broker-reported fills). P&L is gross of brokerage, charges and taxes and is labelled as such; it is not a contract note or tax document.
+- Workers write a heartbeat (`services/heartbeat.py`, one row per worker updated in place). `/system/status` turns stale or missing heartbeats, UNKNOWN orders and an active kill switch into explicit alerts instead of reporting green.
+- Settings are read-only in the UI; secrets live only in the server `.env`.
+- Not yet: market-data and strategy workers do not report heartbeats (they are not wired yet); email/Telegram alerting; scheduled report generation.

@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.api.v1 import auth, backtesting, broker, paper, risk, strategies, system, trading
+from app.api.v1 import auth, backtesting, broker, paper, ops, risk, strategies, system, trading
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 
@@ -35,7 +35,7 @@ def create_app() -> FastAPI:
     app = FastAPI(title="AlgoTrade Platform", version="0.1.0", lifespan=lifespan)
     for r in (auth.router, system.router, broker.router, strategies.builder, strategies.strategies, strategies.python, risk.router, backtesting.router, paper.router,
               trading.compliance_r, trading.instruments_r, trading.orders_r, trading.signals_r, trading.positions_r,
-              trading.holdings_r, trading.trades_r):
+              trading.holdings_r, trading.trades_r, ops.reports_r, ops.system_ops_r, ops.audit_r, ops.settings_r):
         app.include_router(r, prefix="/api/v1")
     return app
 

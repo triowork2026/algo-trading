@@ -16,6 +16,9 @@ import Orders from "./pages/Orders";
 import Positions from "./pages/Positions";
 import Holdings from "./pages/Holdings";
 import TradeHistory from "./pages/TradeHistory";
+import Reports from "./pages/Reports";
+import SystemMonitoring from "./pages/SystemMonitoring";
+import Settings from "./pages/Settings";
 
 export default function App() {
   const { email, loading } = useAuth();
@@ -36,7 +39,10 @@ export default function App() {
         <Route path="/positions" element={<Positions />} />
         <Route path="/holdings" element={<Holdings />} />
         <Route path="/trade-history" element={<TradeHistory />} />
-        {NAV.filter((n) => !["/", "/strategies", "/strategy-builder", "/python-editor", "/backtesting", "/paper-trading", "/risk", "/live-trading", "/orders", "/positions", "/holdings", "/trade-history"].includes(n.path)).map((n) => (
+        <Route path="/reports" element={<Reports />} />
+        <Route path="/system" element={<SystemMonitoring />} />
+        <Route path="/settings" element={<Settings />} />
+        {NAV.filter((n) => !["/", "/strategies", "/strategy-builder", "/python-editor", "/backtesting", "/paper-trading", "/risk", "/live-trading", "/orders", "/positions", "/holdings", "/trade-history", "/reports", "/system", "/settings"].includes(n.path)).map((n) => (
           <Route key={n.path} path={n.path} element={<Placeholder title={n.label} phase={n.phase} />} />))}
       </Route>
       <Route path="*" element={<Navigate to="/" />} />

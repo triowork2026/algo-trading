@@ -49,5 +49,15 @@ Base `/api/v1`; OpenAPI at `/docs` (disable or protect in production). Errors ar
 
 Errors: 409 `{stage, codes, message}` when blocked by gate/risk/sizing (no broker call made); 502 on broker errors. A broker timeout yields an order with status `UNKNOWN` (HTTP 201): the engine never resends; it looks the order up by its correlation tag, and otherwise an operator must resolve it.
 
+## Phase 6: reports, monitoring, settings (all read-only, authenticated)
+| Method | Path | Notes |
+|---|---|---|
+| GET | /reports/summary?from=&to= | fills, turnover, **gross** realized P&L, win rate, daily curve, per-instrument, order counts; max 366 days; `is_demo_data` when mock broker |
+| GET | /reports/trades.csv, /reports/orders.csv | CSV export; cells starting with `= + - @` are neutralized against spreadsheet formula injection |
+| GET | /system/status | db, target, kill switch, worker heartbeats (stale after 120 s), active/UNKNOWN orders, price-feed freshness, 24h warnings, `alerts[]` |
+| GET | /system/events | warnings/errors (heartbeats excluded) |
+| GET | /audit-logs?action= | paginated audit trail |
+| GET | /settings | effective config; credentials shown only as configured/not set |
+
 ## Planned modules
 /broker /market /instruments /strategies /strategy-builder /python-strategies /backtesting /paper-trading /signals /orders /positions /holdings /risk /reports /system. WebSockets: /ws/v1/{market,signals,orders,system}. List endpoints use `?page=&page_size=`. All order-placing endpoints go through compliance gate → risk engine; none accept raw broker calls.

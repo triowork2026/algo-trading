@@ -20,10 +20,10 @@ export const NAV: NavItem[] = [
   { path: "/holdings", label: "Holdings", phase: "Phase 5", icon: "briefcase", group: "Portfolio", ready: true },
   { path: "/trade-history", label: "Trade History", phase: "Phase 5", icon: "history", group: "Portfolio", ready: true },
   { path: "/risk", label: "Risk Management", phase: "Phase 4", icon: "shield", group: "Control", ready: true },
-  { path: "/reports", label: "Reports", phase: "Phase 6", icon: "report", group: "Control", ready: false },
+  { path: "/reports", label: "Reports", phase: "Phase 6", icon: "report", group: "Control", ready: true },
   { path: "/broker", label: "Broker Connection", phase: "Phase 2", icon: "plug", group: "System", ready: false },
-  { path: "/system", label: "System Monitoring", phase: "Phase 6", icon: "pulse", group: "System", ready: false },
-  { path: "/settings", label: "Settings", phase: "Phase 6", icon: "gear", group: "System", ready: false },
+  { path: "/system", label: "System Monitoring", phase: "Phase 6", icon: "pulse", group: "System", ready: true },
+  { path: "/settings", label: "Settings", phase: "Phase 6", icon: "gear", group: "System", ready: true },
 ];
 const GROUPS = [...new Set(NAV.map((n) => n.group))];
 
