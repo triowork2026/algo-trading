@@ -37,3 +37,18 @@ test("Broker Connection explains the simulator and never shows credentials", asy
   expect(screen.getByRole("button", { name: "Test connection" })).toBeInTheDocument();
   expect(screen.getAllByText("not set").length).toBe(4);
 });
+
+test("Market Watch flags stale and missing prices instead of presenting them as live", async () => {
+  const { default: MW } = await import("./MarketWatch");
+  vi.spyOn(api, "get").mockImplementation((u: string) => Promise.resolve({ data: u === "/market/watchlist"
+    ? { stale_after_s: 10, simulated: false, note: "Prices come from the live market worker.", items: [
+      { exchange: "NSE", symbol: "AAA", name: "Aaa", price: "100.5", age_s: 2, stale: false, day_open: "100", day_high: "101", day_low: "99", change: "0.5", change_pct: 0.5 },
+      { exchange: "NSE", symbol: "BBB", name: null, price: "50", age_s: 300, stale: true, day_open: null, day_high: null, day_low: null, change: null, change_pct: null },
+      { exchange: "BSE", symbol: "CCC", name: null, price: null, age_s: null, stale: true, day_open: null, day_high: null, day_low: null, change: null, change_pct: null }] }
+    : [] }));
+  render(<MW />);
+  await waitFor(() => expect(screen.getByText(/live · 2s/)).toBeInTheDocument());
+  expect(screen.getByText(/stale · 300s/)).toBeInTheDocument();
+  expect(screen.getByText("no price")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Remove AAA" })).toBeInTheDocument();
+});

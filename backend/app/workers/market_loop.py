@@ -21,7 +21,7 @@ from app.market_data.candles import Candle
 from app.market_data.service import MarketDataService
 from app.market_data.sessions import MarketCalendar
 from app.market_data.store import save_candle
-from app.models import Instrument, LatestPrice, Position, RiskSettings
+from app.models import Instrument, LatestPrice, Position, RiskSettings, WatchlistItem
 from app.services import heartbeat
 
 log = logging.getLogger("market_loop")
@@ -30,7 +30,7 @@ CONSUMER = "worker"
 
 
 def wanted_instruments(db, settings: Settings) -> list[Instrument]:
-    """Instruments to stream: FEED_SYMBOLS + every risk allow-list + open positions + active strategies. Unknown symbols are skipped."""
+    """Instruments to stream: FEED_SYMBOLS + every risk allow-list + open positions + active strategies + watchlists. Unknown symbols are skipped."""
     keys: set[str] = {x.strip().upper() for x in settings.feed_symbols.split(",") if x.strip()}
     for rs in db.scalars(select(RiskSettings)):
         keys |= {str(x).upper() for x in (rs.allowed_instruments or [])}
@@ -38,6 +38,9 @@ def wanted_instruments(db, settings: Settings) -> list[Instrument]:
     out = {k: by_key[k] for k in keys if k in by_key}
     for p in db.scalars(select(Position).where(Position.quantity != 0)):
         ins = db.get(Instrument, p.instrument_id)
+        out[f"{ins.exchange}:{ins.symbol}"] = ins
+    for w in db.scalars(select(WatchlistItem)):   # the Market Watch page
+        ins = db.get(Instrument, w.instrument_id)
         out[f"{ins.exchange}:{ins.symbol}"] = ins
     from app.strategies.runner import load_specs   # active strategies stream their own instrument automatically
     for sp in load_specs(db):

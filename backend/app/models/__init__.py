@@ -55,6 +55,15 @@ class Instrument(Base):
     __table_args__ = (UniqueConstraint("exchange", "symbol"),)
 
 
+class WatchlistItem(Base):
+    __tablename__ = "watchlist_items"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    instrument_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("instruments.id"))
+    created_at: Mapped[datetime] = _now()
+    __table_args__ = (UniqueConstraint("user_id", "instrument_id"),)
+
+
 class LatestPrice(Base):
     """Last traded price per broker token, written by the market worker and read by the API (separate processes)."""
     __tablename__ = "latest_prices"

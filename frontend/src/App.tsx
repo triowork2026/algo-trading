@@ -20,6 +20,7 @@ import Reports from "./pages/Reports";
 import SystemMonitoring from "./pages/SystemMonitoring";
 import Settings from "./pages/Settings";
 import BrokerConnection from "./pages/BrokerConnection";
+import MarketWatch from "./pages/MarketWatch";
 
 export default function App() {
   const { email, loading } = useAuth();
@@ -44,7 +45,8 @@ export default function App() {
         <Route path="/system" element={<SystemMonitoring />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/broker" element={<BrokerConnection />} />
-        {NAV.filter((n) => !["/", "/strategies", "/strategy-builder", "/python-editor", "/backtesting", "/paper-trading", "/risk", "/live-trading", "/orders", "/positions", "/holdings", "/trade-history", "/reports", "/system", "/settings", "/broker"].includes(n.path)).map((n) => (
+        <Route path="/market-watch" element={<MarketWatch />} />
+        {NAV.filter((n) => !["/", "/strategies", "/strategy-builder", "/python-editor", "/backtesting", "/paper-trading", "/risk", "/live-trading", "/orders", "/positions", "/holdings", "/trade-history", "/reports", "/system", "/settings", "/broker", "/market-watch"].includes(n.path)).map((n) => (
           <Route key={n.path} path={n.path} element={<Placeholder title={n.label} phase={n.phase} />} />))}
       </Route>
       <Route path="*" element={<Navigate to="/" />} />

@@ -9,7 +9,7 @@ interface NavItem { path: string; label: string; phase: string; icon: IconName; 
 
 export const NAV: NavItem[] = [
   { path: "/", label: "Dashboard", phase: "Phase 1", icon: "dashboard", group: "Overview", ready: true },
-  { path: "/market-watch", label: "Market Watch", phase: "Phase 2", icon: "chart", group: "Overview", ready: false },
+  { path: "/market-watch", label: "Market Watch", phase: "Phase 2", icon: "chart", group: "Overview", ready: true },
   { path: "/strategies", label: "Strategies", phase: "Phase 3", icon: "strategy", group: "Strategies", ready: true },
   { path: "/strategy-builder", label: "Strategy Builder", phase: "Phase 3", icon: "blocks", group: "Strategies", ready: true },
   { path: "/python-editor", label: "Python Strategy Editor", phase: "Phase 3", icon: "code", group: "Strategies", ready: true },

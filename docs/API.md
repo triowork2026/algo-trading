@@ -59,5 +59,16 @@ Errors: 409 `{stage, codes, message}` when blocked by gate/risk/sizing (no broke
 | GET | /audit-logs?action= | paginated audit trail |
 | GET | /settings | effective config; credentials shown only as configured/not set |
 
+## Market Watch
+| Method | Path | Notes |
+|---|---|---|
+| GET | /market/watchlist | your watchlist: last price, age, `stale` (older than your stale-price limit), today's open/high/low from stored 1-minute candles, change since that open (not the previous close). Missing data is `null`, never invented |
+| POST | /market/watchlist | `{exchange, symbol}`; 404 unknown instrument, 409 duplicate or >50 items |
+| DELETE | /market/watchlist/{exchange}/{symbol} | |
+Watchlist symbols are streamed by the market worker automatically.
+
+## Broker connection
+`GET /broker/connection` (configuration view, no secrets), `POST /broker/test` (read-only: authenticate, identity, funds).
+
 ## Planned modules
 /broker /market /instruments /strategies /strategy-builder /python-strategies /backtesting /paper-trading /signals /orders /positions /holdings /risk /reports /system. WebSockets: /ws/v1/{market,signals,orders,system}. List endpoints use `?page=&page_size=`. All order-placing endpoints go through compliance gate → risk engine; none accept raw broker calls.
