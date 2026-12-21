@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { Icon, type IconName } from "../components/Icon";
@@ -33,27 +34,31 @@ export default function AppLayout() {
   const { pathname } = useLocation();
   const cur = NAV.find((n) => (n.path === "/" ? pathname === "/" : pathname.startsWith(n.path)));
   const apiOk = error ? false : health ? true : null;
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem("sidebar-collapsed") === "1");
+  const toggle = () => setCollapsed((c) => { localStorage.setItem("sidebar-collapsed", c ? "0" : "1"); return !c; });
 
   return (
     <div className="app-shell">
-      <nav className="sidebar" aria-label="Main">
+      <nav className={`sidebar${collapsed ? " collapsed" : ""}`} aria-label="Main">
         <div className="brand">
           <div className="brand-mark"><Icon name="trend" size={17} /></div>
-          <div><div className="brand-name">ALGOTRADE</div><div className="brand-sub">Trading Platform</div></div>
+          <div className="brand-text"><div className="brand-name">ALGOTRADE</div><div className="brand-sub">Trading Platform</div></div>
         </div>
         <div className="sidebar-scroll">
           {GROUPS.map((g) => (
             <div className="nav-group" key={g}>
               <div className="nav-group-label">{g}</div>
               {NAV.filter((n) => n.group === g).map((n) => (
-                <NavLink key={n.path} to={n.path} end={n.path === "/"} className="nav-link">
-                  <Icon name={n.icon} /><span>{n.label}</span>{!n.ready && <span className="nav-soon">Soon</span>}
+                <NavLink key={n.path} to={n.path} end={n.path === "/"} className="nav-link" title={collapsed ? n.label : undefined} aria-label={n.label}>
+                  <Icon name={n.icon} /><span className="nav-text">{n.label}</span>{!n.ready && <span className="nav-soon">Soon</span>}
                 </NavLink>))}
             </div>))}
         </div>
         <div className="sidebar-foot">
-          <span className={`dot ${apiOk === null ? "" : apiOk ? "ok" : "bad"}`} />
-          {apiOk === null ? "Checking services…" : apiOk ? "API reachable" : "API unreachable"}
+          <span className={`dot ${apiOk === null ? "" : apiOk ? "ok" : "bad"}`} title={apiOk === null ? "Checking services" : apiOk ? "API reachable" : "API unreachable"} />
+          <span className="foot-text">{apiOk === null ? "Checking services…" : apiOk ? "API reachable" : "API unreachable"}</span>
+          <button className="sidebar-toggle" onClick={toggle} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!collapsed}
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}><Icon name="chevron" size={14} /></button>
         </div>
       </nav>
       <div className="main-col">
