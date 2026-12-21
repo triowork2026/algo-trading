@@ -5,6 +5,9 @@ import AppLayout, { NAV } from "./layouts/AppLayout";
 import Dashboard from "./pages/Dashboard";
 import Login from "./pages/Login";
 import Placeholder from "./pages/Placeholder";
+import PythonEditor from "./pages/PythonEditor";
+import StrategyBuilder from "./pages/StrategyBuilder";
+import Strategies from "./pages/Strategies";
 
 export default function App() {
   const { email, loading } = useAuth();
@@ -14,7 +17,10 @@ export default function App() {
       <Route path="/login" element={email ? <Navigate to="/" /> : <Login />} />
       <Route element={email ? <AppLayout /> : <Navigate to="/login" />}>
         <Route index element={<Dashboard />} />
-        {NAV.filter((n) => n.path !== "/").map((n) => (
+        <Route path="/strategies" element={<Strategies />} />
+        <Route path="/strategy-builder" element={<StrategyBuilder />} />
+        <Route path="/python-editor" element={<PythonEditor />} />
+        {NAV.filter((n) => !["/", "/strategies", "/strategy-builder", "/python-editor"].includes(n.path)).map((n) => (
           <Route key={n.path} path={n.path} element={<Placeholder title={n.label} phase={n.phase} />} />))}
       </Route>
       <Route path="*" element={<Navigate to="/" />} />
