@@ -132,6 +132,15 @@ class BrokerAdapter(ABC):
     async def get_orders(self) -> list[OrderInfo]: ...
     @abstractmethod
     async def get_order_status(self, broker_order_id: str) -> OrderInfo: ...
+
+    def normalize_tag(self, tag: str) -> str:
+        """Brokers may restrict tag length/charset; the same normalization is applied when placing and searching."""
+        return tag
+
+    async def find_order_by_tag(self, tag: str) -> OrderInfo | None:
+        """Look for our idempotency tag in the broker order book. Used after a timeout, BEFORE any retry."""
+        want = self.normalize_tag(tag)
+        return next((o for o in await self.get_orders() if o.tag == want), None)
     @abstractmethod
     async def get_positions(self) -> list[PositionInfo]: ...
     @abstractmethod

@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     live_trading_enabled: bool = False
     demo_mode: bool = True
     broker: str = "mock"
+    # DhanHQ (secrets come from env only; never committed, never logged)
+    dhan_client_id: str = ""
+    dhan_access_token: str = ""
+    dhan_env: str = "sandbox"  # sandbox | production (production also requires LIVE_TRADING_ENABLED=true)
 
     def assert_production_safe(self) -> None:
         if self.env == "production":

@@ -123,7 +123,7 @@ def test_mock_requires_auth_and_is_flagged():
     with pytest.raises(BrokerError):
         run(b.get_funds())
     with pytest.raises(NotImplementedError):
-        get_broker("dhan")
+        get_broker("upstox")
 
 
 def test_mock_order_flow_and_timeout_semantics():
