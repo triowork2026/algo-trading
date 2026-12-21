@@ -16,7 +16,7 @@ For the single operator. Nothing here is legal or regulatory advice; confirm bro
 | Execution worker alert (stale heartbeat) | `docker compose logs --tail=100 execution-worker`; `docker compose restart execution-worker`. Run *Reconcile with broker* afterwards. |
 | **Order update stream disconnected** alert | Live fills are now picked up by the 30 s polling only (a delay, not data loss). Check `docker compose logs --tail=100 execution-worker`; an auth-style failure means the token expired (see *Token expired*). It reconnects by itself and reconciles on reconnect. |
 | Broker errors 502 | Check broker status and token. Existing orders stay as they are; reconcile when the broker is back. |
-| Token expired | Generate a new token at the broker, edit `.env`, `docker compose up -d backend execution-worker`. Never paste tokens into chat, tickets or logs. |
+| Token expiring / expired | Tokens last 24 h and are renewed automatically while still valid (Broker Connection shows time left; *Renew order token now* forces it). If already **expired** it cannot be renewed: generate a new one at web.dhan.co, then `docker compose exec execution-worker python -m app.tools.set_token order` (or `feed`) and paste it at the hidden prompt. Never paste tokens into chat, tickets, logs or command arguments. |
 | Suspected leaked token/secret | Revoke at the broker first, then rotate `.env`, restart, and review **Audit log**. |
 | Database damage | Stop app (`docker compose stop backend execution-worker`), `deployment/scripts/restore.sh`, then reconcile orders/positions: the broker is the source of truth. |
 

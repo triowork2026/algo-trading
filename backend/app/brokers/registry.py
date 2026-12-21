@@ -24,7 +24,9 @@ def get_broker(name: str, settings: Settings | None = None) -> BrokerAdapter:
         return _MOCK
     if name == "dhan":
         from app.brokers.dhan.adapter import DhanBroker
-        return DhanBroker(s.dhan_client_id, s.dhan_access_token, s.dhan_env,
+        from app.brokers.dhan.tokens import resolve
+        c = resolve("order", s)   # a renewed token (if any) takes the place of the .env one
+        return DhanBroker(c.client_id, c.token, s.dhan_env,
                           allow_production=s.live_trading_enabled)
     if name in SIMULATED:
         if name not in _SIMULATED:

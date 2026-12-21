@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
 from app.brokers.base import Tick
+from app.brokers.dhan import tokens
 from app.brokers.dhan.feed import EXCHANGE_SEGMENT, DhanMarketFeed
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
@@ -137,7 +138,10 @@ async def main() -> None:
             except asyncio.TimeoutError:
                 pass
         return
-    worker = MarketWorker(DhanMarketFeed(s.dhan_feed_client_id, s.dhan_feed_access_token), db, s)
+    def feed_credentials() -> tuple[str, str]:
+        c = tokens.resolve("feed", get_settings())   # picks up a renewed token on every reconnect
+        return c.client_id, c.token
+    worker = MarketWorker(DhanMarketFeed(s.dhan_feed_client_id, s.dhan_feed_access_token, credentials=feed_credentials), db, s)
     runner = asyncio.create_task(worker.service.run())
     maint = asyncio.create_task(worker.maintenance(stop))
     await stop.wait()

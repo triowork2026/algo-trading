@@ -96,10 +96,11 @@ class DhanMarketFeed:
     is_mock = False
 
     def __init__(self, client_id: str, access_token: str, segments: dict[str, str] | None = None, *, connect=None,
-                 clock=time.time):
+                 clock=time.time, credentials=None):
         if not client_id or not access_token:
             raise BrokerAuthError("Dhan feed client id and access token are required")
         self.client_id, self._token = client_id, access_token
+        self._credentials = credentials   # optional callable -> (client_id, token): re-read on every (re)connect so renewals are picked up
         self.segments: dict[str, str] = dict(segments or {})   # security id -> exchange segment (NSE_EQ/BSE_EQ)
         self._wanted: set[str] = set()
         self._ws = None
@@ -141,6 +142,10 @@ class DhanMarketFeed:
                 await self._ws.send(m)
 
     def _url(self) -> str:
+        if self._credentials:
+            cid, tok = self._credentials()
+            if cid and tok:
+                self.client_id, self._token = cid, tok
         return f"{FEED_URL}?version=2&token={self._token}&clientId={self.client_id}&authType=2"
 
     def _tick_time(self, ltt: int | None) -> datetime | None:

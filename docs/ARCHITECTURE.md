@@ -66,6 +66,7 @@ Single user seeded via CLI (no registration). Argon2 hashes, short-lived JWT in 
   - Any SELL for that instrument first cancels the live legs (so a leg can never sell the same shares again); if that cannot be confirmed the SELL is not sent. If the SELL then fails, the position is flagged **UNPROTECTED** (System Monitoring alert, Positions/Orders banners). Legs cancelled outside the app are detected on reconcile and flagged the same way.
   - Dhan's super-order leg details carry no fill price, so leg SELL trades are recorded at the leg level and marked `price_estimated`; the broker position reconciliation remains the truth for quantity.
 - Not implemented: trailing stops, protection for partially filled entries sized differently from the legs, and re-attaching legs to an existing position.
+- Tokens: Dhan access tokens (24 h) are renewed by `execution-worker` (`app/workers/token_renewal.py`, `app/brokers/dhan/tokens.py`); renewed tokens are stored encrypted in a shared volume and read by every process on (re)connect. Expired tokens need an operator (`app.tools.set_token`).
 - Order updates: the Dhan order-update WebSocket (production only) is consumed by `execution-worker` as a *hint* source: a push selects which order to re-fetch via REST, and is never written to the database. The 30 s polling reconcile remains the safety net, and a full reconcile runs after every reconnect.
 
 ## Phase 6: operations

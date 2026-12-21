@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     # Live market feed (read-only). Needs a token with the Data API plan; the sandbox has no feed. Kept separate from the order token.
     dhan_feed_client_id: str = ""
     dhan_feed_access_token: str = ""
+    # Dhan tokens last 24 h. Renewed tokens are kept (encrypted with ENCRYPTION_KEY when set) in this directory.
+    token_store_dir: str = "data/tokens"
+    token_renew_before_hours: float = 6.0
     feed_symbols: str = ""           # extra symbols to stream, e.g. "NSE:RELIANCE,NSE:TCS" (open positions and risk allow-list are added)
     dhan_env: str = "sandbox"  # sandbox | production (production also requires LIVE_TRADING_ENABLED=true)
 

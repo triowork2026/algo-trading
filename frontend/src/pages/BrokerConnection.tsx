@@ -7,10 +7,15 @@ import { errMsg } from "../types/strategy";
 interface Conn {
   broker: string; simulated: boolean; target: string; environment: string | null; live_trading_enabled: boolean;
   credentials: Record<string, boolean>; capabilities: { protective_orders: boolean; live_feed: boolean };
+  tokens: { order: TokenInfo; feed: TokenInfo; renewal: string | null; renewal_enabled: boolean } | null;
   market_feed: { message: string; at: string } | null; instruments: number; note: string;
 }
+interface TokenInfo { state: "valid" | "expiring" | "expired" | "unknown" | "missing"; expires_at: string | null; remaining_s: number | null; source: string | null; renewed_at: string | null }
 interface TestResult { ok: boolean; error?: string; checked_at: string; account?: { client_id: string; name: string; available: string; total: string } }
 
+const hours = (t: TokenInfo) => (t.remaining_s == null ? "expiry unknown" : t.remaining_s <= 0 ? "expired" : `${Math.floor(t.remaining_s / 3600)} h ${Math.floor((t.remaining_s % 3600) / 60)} min left`);
+const tokenCell = (t: TokenInfo) => t.state === "missing" ? <span className="text-secondary">not set</span>
+  : <span className={t.state === "valid" ? "pnl-up" : t.state === "unknown" ? "text-secondary" : "pnl-down"}>{t.state} · {hours(t)}{t.source === "renewed" ? " · renewed" : ""}</span>;
 const yn = (b: boolean) => <span className={b ? "pnl-up" : "text-secondary"}>{b ? "configured" : "not set"}</span>;
 
 export default function BrokerConnection() {
@@ -56,6 +61,14 @@ export default function BrokerConnection() {
               <div className="text-secondary">Checked {new Date(test.checked_at).toLocaleTimeString()}</div></div>
           ) : <div className="alert alert-danger py-2 small mt-3" role="alert">Not connected: {test.error ?? "unknown error"}</div>)}
           <hr />
+          {c.tokens && <><h6>Access token</h6>
+            <p className="small text-secondary mb-2">Dhan tokens last 24 hours. Production tokens are renewed automatically before they expire; an expired token cannot be renewed
+              (generate a new one at web.dhan.co and run <code>set_token</code> on the server, see the runbook). The token itself is never shown.</p>
+            <table className="table table-sm mb-2"><tbody>{row("Order token", tokenCell(c.tokens.order))}{row("Feed token", tokenCell(c.tokens.feed))}
+              {c.tokens.renewal_enabled && row("Auto-renewal", <span className="small">{c.tokens.renewal ?? "not reported yet"}</span>)}</tbody></table>
+            {c.tokens.renewal_enabled && <div><button className="btn btn-outline-primary" disabled={busy || c.tokens.order.state === "expired" || c.tokens.order.state === "missing"}
+              onClick={() => run(async () => { const r = (await api.post("/broker/token/renew")).data; if (r.ok) setMsg("Order token renewed for another 24 hours."); else setError(r.error ?? "Renewal failed."); })}>Renew order token now</button></div>}
+            <hr /></>}
           <h6>Instruments</h6>
           <p className="small text-secondary mb-2">Loads the tradable instrument list from the broker so orders and strategies can find symbols.</p>
           <div><button className="btn btn-outline-primary" disabled={busy} onClick={() => run(async () => { const r = await api.post("/instruments/sync"); setMsg(`Instruments synced: ${r.data.added} added, ${r.data.total} total.`); })}>Sync instruments</button></div>

@@ -249,3 +249,6 @@ frontend/test-results/
 backups/
 *.sql.gz
 *.log
+
+# renewed broker tokens (dev default token store)
+backend/data/

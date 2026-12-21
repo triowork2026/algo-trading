@@ -5,6 +5,7 @@ WORKDIR /srv
 COPY backend/requirements.txt .
 RUN pip install -r requirements.txt
 COPY backend/ .
+RUN mkdir -p /data/tokens && chown app:app /data/tokens
 USER app
 EXPOSE 8000
 # The backend is only reachable through nginx on the internal network, so trusting its X-Forwarded-For is safe;

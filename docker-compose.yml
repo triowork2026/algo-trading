@@ -5,6 +5,8 @@ x-logging: &logging
 x-backend: &backend
   build: { context: ., dockerfile: deployment/docker/backend.Dockerfile }
   env_file: .env
+  environment: { TOKEN_STORE_DIR: /data/tokens }
+  volumes: [tokens:/data/tokens]   # renewed Dhan tokens (encrypted), shared by the API and workers
   restart: unless-stopped
   logging: *logging
   security_opt: [no-new-privileges:true]
@@ -115,5 +117,6 @@ services:
 networks:
   internal: {}
 volumes:
+  tokens: {}
   pgdata: {}
   redisdata: {}

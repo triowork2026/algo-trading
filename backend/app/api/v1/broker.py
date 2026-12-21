@@ -1,12 +1,13 @@
 import asyncio
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import current_user
-from app.brokers.base import BrokerError
+from app.brokers.base import BrokerAuthError, BrokerError
+from app.brokers.dhan import tokens
 from app.brokers.registry import get_broker
 from app.core.config import get_settings
 from app.database.session import get_db
@@ -35,6 +36,9 @@ def connection(user: User = Depends(current_user), db: Session = Depends(get_db)
             "environment": st.dhan_env if st.broker == "dhan" else None, "live_trading_enabled": st.live_trading_enabled,
             "credentials": {"order_client_id": bool(st.dhan_client_id), "order_token": bool(st.dhan_access_token),
                             "feed_client_id": bool(st.dhan_feed_client_id), "feed_token": bool(st.dhan_feed_access_token)},
+            "tokens": ({"order": tokens.status("order", st), "feed": tokens.status("feed", st),
+                        "renewal": (beats.get("token_renewal") or {}).get("message"),
+                        "renewal_enabled": bool(st.broker == "dhan" and st.dhan_env == "production")} if st.broker == "dhan" else None),
             "capabilities": {"protective_orders": protection.brackets_supported(st), "live_feed": bool(st.dhan_feed_access_token) and not st.is_simulated},
             "market_feed": ({"message": mb["message"], "at": mb["at"]} if mb else None),
             "instruments": db.scalar(select(func.count()).select_from(Instrument)),
@@ -65,5 +69,25 @@ def test_connection(user: User = Depends(current_user), db: Session = Depends(ge
     except Exception as e:  # noqa: BLE001 - e.g. missing credentials raise at construction
         out["error"] = f"{type(e).__name__}: {str(e)[:150]}"
     db.add(AuditLog(user_id=user.id, action="broker_connection_tested", detail={"ok": out["ok"], "broker": st.broker}))
+    db.commit()
+    return out
+
+
+@router.post("/token/renew")
+def renew_token(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Renew the order token now (Dhan RenewToken; works only while the token is still valid). Returns expiry only, never the token."""
+    st = get_settings()
+    if st.broker != "dhan" or st.dhan_env != "production":
+        raise HTTPException(409, "token renewal applies to a production Dhan account only")
+    out = {"ok": False}
+    try:
+        asyncio.run(tokens.renew("order", st))
+        out["ok"] = True
+    except BrokerAuthError as e:
+        out["error"], out["action_needed"] = str(e)[:200], True
+    except BrokerError as e:
+        out["error"] = str(e)[:200]
+    out["token"] = tokens.status("order", st)
+    db.add(AuditLog(user_id=user.id, action="broker_token_renewed" if out["ok"] else "broker_token_renew_failed", detail={"ok": out["ok"]}))
     db.commit()
     return out

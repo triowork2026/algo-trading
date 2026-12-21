@@ -204,6 +204,7 @@ class S:
     def __init__(self, **kw):
         self.broker, self.dhan_env, self.live_trading_enabled = "dhan", "production", True
         self.dhan_client_id, self.dhan_access_token = "C1", SECRET
+        self.token_store_dir, self.encryption_key = "/nonexistent-token-dir", ""
         self.__dict__.update(kw)
 
 

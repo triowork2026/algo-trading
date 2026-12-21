@@ -10,6 +10,7 @@ import signal
 from sqlalchemy import select
 
 from app.brokers.base import BrokerAuthError, BrokerError
+from app.brokers.dhan import tokens
 from app.brokers.dhan.order_stream import DhanOrderStream, OrderHint
 from app.brokers.registry import get_broker
 from app.core.config import get_settings
@@ -18,6 +19,7 @@ from app.database.session import get_db
 from app.execution.service import ExecutionService
 from app.models import User
 from app.services import heartbeat
+from app.workers import token_renewal
 
 log = logging.getLogger("execution_loop")
 LOCK = asyncio.Lock()   # order state changes are serialized: the 30 s poll and stream-triggered syncs never interleave
@@ -75,7 +77,8 @@ async def run_stream(stop: asyncio.Event, make_stream=None, sleep=asyncio.sleep)
         return
     backoff = 1.0
     while not stop.is_set():
-        stream = make_stream() if make_stream else DhanOrderStream(s.dhan_client_id, s.dhan_access_token)
+        creds = tokens.resolve("order", s)   # a renewed token replaces the .env one
+        stream = make_stream() if make_stream else DhanOrderStream(creds.client_id, creds.token)
         try:
             STREAM["state"] = "connected"
             _beat_stream("connected")
@@ -94,7 +97,10 @@ async def run_stream(stop: asyncio.Event, make_stream=None, sleep=asyncio.sleep)
             raise
         except BrokerAuthError as e:
             STREAM["state"] = f"disconnected: {str(e)[:100]}"
-            backoff = max(backoff, 120.0)   # a bad/expired token: do not hammer the server
+            if not make_stream and tokens.resolve("order", s).token != creds.token:
+                backoff = 1.0               # the token was renewed/replaced meanwhile: reconnect right away
+            else:
+                backoff = max(backoff, 120.0)   # a bad/expired token: do not hammer the server
         except BrokerError as e:
             STREAM["state"] = f"disconnected: {str(e)[:100]}"
         if stop.is_set():
@@ -153,7 +159,8 @@ async def main(interval_s: float = 30.0) -> None:
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, stop.set)
-    tasks = [asyncio.create_task(run_stream(stop)), asyncio.create_task(stream_heartbeat(stop))]
+    tasks = [asyncio.create_task(run_stream(stop)), asyncio.create_task(stream_heartbeat(stop)),
+             asyncio.create_task(token_renewal.run(stop))]
     while not stop.is_set():
         try:
             async with LOCK:

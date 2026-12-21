@@ -16,6 +16,7 @@ from app.database.session import get_db
 from app.execution import compliance
 from app.execution.prices import price_source
 from app.models import AuditLog, Instrument, Order, Strategy, SystemEvent, Trade, User
+from app.brokers.dhan import tokens
 from app.services import heartbeat, risk_service
 
 reports_r = APIRouter(prefix="/reports", tags=["reports"])
@@ -145,6 +146,13 @@ def status(user: User = Depends(current_user), db: Session = Depends(get_db)):
         if mw is None: alerts.append("Market worker has never reported: no live prices, orders will be blocked as STALE_PRICE")
         elif not mw["healthy"]: alerts.append("Market worker heartbeat is stale")
         elif mw["message"].startswith("idle"): alerts.append("Market worker is idle: no DHAN_FEED_* credentials configured, so there are no live prices")
+    if st.broker == "dhan":
+        for role in (("order",) if st.dhan_env == "production" else ()) + (("feed",) if st.dhan_feed_access_token else ()):
+            ts = tokens.status(role, st)
+            if ts["state"] == "expired":
+                alerts.insert(0, f"Dhan {role} token has EXPIRED: generate a new one at web.dhan.co and run set_token (RUNBOOK)")
+            elif ts["state"] == "expiring":
+                alerts.append(f"Dhan {role} token expires in {ts['remaining_s'] // 3600} h and was not renewed yet (see token_renewal heartbeat)")
     if st.broker == "dhan" and st.dhan_env == "production" and st.live_trading_enabled:
         os_ = workers.get("order_stream")
         if os_ is None: alerts.append("Order update stream has never reported (30 s polling continues)")
