@@ -2,6 +2,8 @@ import os
 
 os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://algo:devpass@127.0.0.1:55432/algotrade_test")
 os.environ["LOGIN_MAX_ATTEMPTS"] = "5"
+os.environ["BROKER"] = "mock"  # tests must never pick up a real broker from a local .env
+os.environ["DHAN_ENV"] = "sandbox"
 
 import pytest
 from fastapi.testclient import TestClient
