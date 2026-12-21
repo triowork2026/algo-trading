@@ -131,6 +131,8 @@ def status(user: User = Depends(current_user), db: Session = Depends(get_db)):
     alerts = []
     if not db_ok: alerts.append("Database unreachable")
     if unknown: alerts.append(f"{unknown} order(s) with UNKNOWN outcome need operator review")
+    unprot = db.scalar(select(func.count()).select_from(Order).where(Order.protection == "unprotected"))
+    if unprot: alerts.insert(0, f"{unprot} position(s) lost their protective stop-loss/target orders: act now (Positions page / broker app)")
     if rs.kill_switch: alerts.append("Kill switch is ACTIVE")
     if "execution_loop" not in workers: alerts.append("Execution worker has never reported; reconciliation may not be running")
     elif not workers["execution_loop"]["healthy"]: alerts.append("Execution worker heartbeat is stale")
@@ -145,7 +147,7 @@ def status(user: User = Depends(current_user), db: Session = Depends(get_db)):
         elif mw["message"].startswith("idle"): alerts.append("Market worker is idle: no DHAN_FEED_* credentials configured, so there are no live prices")
     return {"database": db_ok, "broker": st.broker, "target": compliance.target_of_settings(st), "demo_mode": st.demo_mode,
             "live_trading_enabled": st.live_trading_enabled, "kill_switch": rs.kill_switch, "workers": workers,
-            "orders": {"active": active, "unknown": unknown},
+            "orders": {"active": active, "unknown": unknown, "unprotected": unprot},
             "price_feed": {"instruments_with_price": len(ages), "freshest_age_s": round(min(ages), 1) if ages else None},
             "warnings_24h": errs, "active_strategies": db.scalar(select(func.count()).select_from(Strategy).where(Strategy.is_active.is_(True))),
             "alerts": alerts}

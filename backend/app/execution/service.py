@@ -10,13 +10,14 @@ import uuid
 from datetime import datetime, timezone
 from decimal import Decimal as D
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.brokers.base import BrokerAdapter, BrokerError, BrokerTimeout, OrderInfo, OrderRequest
+from app.brokers.base import BrokerAdapter, BrokerError, BrokerTimeout, LegInfo, OrderInfo, OrderRequest
 from app.core.config import Settings, get_settings
 from app.execution import compliance
+from app.execution import protection as prot
 from app.execution.prices import PriceStore, price_source
 from app.market_data.sessions import IST, MarketCalendar
 from app.models import (AuditLog, BrokerAccount, ExecutionLog, Instrument, Order, OrderEvent, Position, SystemEvent,
@@ -93,8 +94,8 @@ class ExecutionService:
             recent_orders=recent)
 
     def preview(self, user: User, acc: BrokerAccount, ins: Instrument, side: str, quantity: int, price: D | None,
-                key: str, mode: str) -> dict:
-        """Dry run of gate + risk. No side effects."""
+                key: str, mode: str, stop_price: D | None = None, target_price: D | None = None) -> dict:
+        """Dry run of gate + risk (+ protective-order sanity). No side effects."""
         rs = risk_service.get_settings(self.db, user)
         gate = compliance.check(rs.compliance, self.settings, self.target, mode)
         now = self.clock()
@@ -103,15 +104,21 @@ class ExecutionService:
         ctx = self._context(acc, ins, now, key, healthy=True)
         ctx.seen_keys.discard(key)  # a dry run must not flag its own key
         d = validate(risk_service.to_limits(rs), OrderIntent(ins.exchange, ins.symbol, side, quantity, ref, key), ctx)
+        problems: list[str] = []
+        if stop_price is not None or target_price is not None:
+            if not self.broker.supports_brackets:
+                problems.append("this broker environment cannot hold protective orders (Dhan sandbox has no Super Orders)")
+            problems += prot.validate_protection(side, ref, stop_price, target_price)
         return {"target": self.target, "gate": {"allowed": gate.allowed, "missing": gate.missing},
                 "risk": {"approved": d.approved, "violations": [{"code": v.code, "msg": v.msg} for v in d.violations]},
+                "protection_problems": problems,
                 "reference_price": str(ref), "price_known": ltp is not None, "price_age_s": ltp[1] if ltp else None,
-                "can_submit": gate.allowed and d.approved}
+                "can_submit": gate.allowed and d.approved and not problems}
 
     # ------------------------------------------------------------ submit
     async def submit(self, user: User, ins: Instrument, side: str, quantity: int, *, key: str, source: str,
                      order_type: str = "MARKET", price: D | None = None, signal: TradeSignal | None = None,
-                     product: str = "CNC") -> Order:
+                     product: str = "CNC", stop_price: D | None = None, target_price: D | None = None) -> Order:
         existing = self.db.scalar(select(Order).where(Order.idempotency_key == key))
         if existing:
             return existing  # idempotent: same key never reaches the broker twice
@@ -123,6 +130,9 @@ class ExecutionService:
             self.db.add(AuditLog(user_id=user.id, action="order_blocked_compliance", detail={"missing": gate.missing, "key": key}))
             self.db.commit()
             raise ExecutionBlocked("compliance", ["COMPLIANCE_GATE"], "compliance gate: " + "; ".join(gate.missing))
+        protect = stop_price is not None or target_price is not None
+        if protect:
+            order_type, price, stop_price, target_price = self._prepare_protection(ins, side, order_type, price, stop_price, target_price)
         try:
             acc = await self.ensure_account(user)  # identity verified before trading
             healthy = True
@@ -140,7 +150,7 @@ class ExecutionService:
 
         order = Order(idempotency_key=key, broker_account_id=acc.id, instrument_id=ins.id, signal_id=signal.id if signal else None,
                       side=side, order_type=order_type, quantity=quantity, price=price if order_type == "LIMIT" else None,
-                      status="PENDING")
+                      status="PENDING", stop_price=stop_price, target_price=target_price, protection="pending" if protect else "none", legs={})
         self.db.add(order)
         try:
             self.db.flush()
@@ -151,19 +161,32 @@ class ExecutionService:
         self._log(order, "risk", "approved", source=source, target=self.target)
         self.db.commit()  # persisted BEFORE contacting the broker: a crash leaves a trace to reconcile
 
+        released: list[Order] = []
+        if side == "SELL":   # never leave a stop/target leg alive that could sell the same shares again
+            try:
+                released = await self._release_protection(acc, ins)
+            except ExecutionBlocked as e:
+                order.status = "CANCELLED"
+                self._event(order, "not_sent", reason=str(e)[:300])
+                self.db.commit()
+                raise
+        req = OrderRequest(ins.broker_token, ins.exchange, side, quantity, order_type, price, product, tag=key)
         try:
-            oid = await self.broker.place_order(OrderRequest(ins.broker_token, ins.exchange, side, quantity, order_type,
-                                                             price, product, tag=key))
+            oid = await (self.broker.place_bracket(req, stop_price, target_price) if protect else self.broker.place_order(req))
         except BrokerTimeout as e:
             order.status = "UNKNOWN"
             self._event(order, "submit_timeout", error=str(e)[:200])
+            self._flag_unprotected(released, "exit order outcome unknown after its protective legs were cancelled")
             self.db.commit()
             await self._recover_unknown(order)  # look it up; never resend
             return order
         except BrokerError as e:
             order.status = "REJECTED"
+            if protect:
+                order.protection = "none"
             self._event(order, "rejected", reason=str(e)[:300])
             self._log(order, "submit", "rejected", reason=str(e)[:300])
+            self._flag_unprotected(released, "exit order was rejected after its protective legs were cancelled")
             self.db.commit()
             return order
         order.broker_order_id, order.status = oid, "SUBMITTED"
@@ -187,7 +210,11 @@ class ExecutionService:
             order.broker_order_id = found.broker_order_id
             self._event(order, "recovered_by_tag", broker_order_id=found.broker_order_id)
             self.db.commit()
-            await self.sync_order(order, info=found)
+            try:
+                await self.sync_order(order, info=found)
+            except BrokerError as e:
+                self._event(order, "sync_failed", error=str(e)[:200])
+                self.db.commit()
         else:
             self._event(order, "unresolved", note="not seen in broker order book; NOT proof it was not placed")
             self.db.add(SystemEvent(component="execution", level="WARN",
@@ -196,13 +223,22 @@ class ExecutionService:
 
     # ------------------------------------------------------------ sync / fills
     async def sync_order(self, order: Order, info: OrderInfo | None = None) -> Order:
-        if order.status in TERMINAL or not order.broker_order_id:
+        if (order.status in TERMINAL and order.protection not in prot.LIVE) or not order.broker_order_id:
             return order
+        if order.protection != "none":
+            return await self._sync_bracket(order)
         info = info or await self.broker.get_order_status(order.broker_order_id)
+        if not self._apply_info(order, info):
+            return order
+        self.db.commit()
+        return order
+
+    def _apply_info(self, order: Order, info: OrderInfo) -> bool:
+        """Apply the entry-order state from the broker. False if the broker status was not understood."""
         if info.status == "UNKNOWN":
             self._event(order, "unknown_broker_status", raw=info.raw)
             self.db.commit()
-            return order
+            return False
         delta = max(info.filled_quantity - order.filled_quantity, 0)
         if delta:
             old_q, old_avg = order.filled_quantity, order.avg_fill_price or D(0)
@@ -214,10 +250,113 @@ class ExecutionService:
             self._event(order, "status", old=order.status, new=info.status, filled=info.filled_quantity,
                         oms=info.raw.get("omsErrorDescription"))
             order.status = info.status
+        return True
+
+    # ------------------------------------------------------------ protective (bracket) orders
+    def _prepare_protection(self, ins, side, order_type, price, stop, target):
+        if not self.broker.supports_brackets:
+            raise ExecutionBlocked("protect", ["NO_BRACKET_SUPPORT"],
+                                   "this broker environment cannot hold protective orders; nothing was sent (the Dhan sandbox has no Super Orders)")
+        if order_type == "MARKET":   # brackets need a limit entry: use a marketable limit with bounded slippage
+            ltp = self.prices.get(ins.broker_token)
+            if ltp is None:
+                raise ExecutionBlocked("protect", ["NO_PRICE"], "no live price to build the bracket entry from")
+            order_type, price = "LIMIT", prot.marketable_limit(ltp[0], ins.tick_size, self.settings.bracket_entry_buffer_pct)
+        if price is None:
+            raise ExecutionBlocked("protect", ["NO_PRICE"], "a bracket entry needs a price")
+        stop = prot.quantize(stop, ins.tick_size) if stop is not None else None
+        target = prot.quantize(target, ins.tick_size) if target is not None else None
+        problems = prot.validate_protection(side, price, stop, target)
+        if problems:
+            raise ExecutionBlocked("protect", ["BAD_PROTECTION"], "; ".join(problems))
+        return order_type, price, stop, target
+
+    def _held_for(self, order: Order) -> int:
+        p = self.db.scalar(select(Position).where(Position.broker_account_id == order.broker_account_id,
+                                                  Position.instrument_id == order.instrument_id))
+        return p.quantity if p else 0
+
+    async def _sync_bracket(self, order: Order) -> Order:
+        b = await self.broker.get_bracket(order.broker_order_id)
+        if self._apply_info(order, b.entry):
+            self._apply_legs(order, b.legs)
         self.db.commit()
         return order
 
-    def _apply_fill(self, order: Order, qty: int, px: D) -> None:
+    def _apply_legs(self, order: Order, legs: list[LegInfo]) -> None:
+        prev, new = dict(order.legs or {}), {}
+        for lg in legs:
+            done = (prev.get(lg.name) or {}).get("filled", 0)
+            delta = lg.filled_quantity - done
+            if delta > 0:   # a protective leg executed at the broker: this is a SELL of our shares
+                px, est = lg.avg_price, False
+                if px is None:   # Dhan's leg details carry no fill price: record the leg's own level, flagged as an estimate
+                    px = lg.price if lg.name == "TARGET_LEG" else lg.trigger_price
+                    est = True
+                if px is None:
+                    px = order.avg_fill_price or D(0)
+                self._apply_fill(order, delta, px, side="SELL", estimated=est, leg=lg.name)
+            new[lg.name] = {"status": lg.status, "filled": lg.filled_quantity, "remaining": lg.remaining,
+                            "price": str(lg.price) if lg.price is not None else None,
+                            "trigger": str(lg.trigger_price) if lg.trigger_price is not None else None}
+        order.legs = new
+        by = {lg.name: lg for lg in legs}
+        old = order.protection
+        if by.get("TARGET_LEG") and by["TARGET_LEG"].status == "FILLED":
+            state = "target_hit"
+        elif by.get("STOP_LOSS_LEG") and by["STOP_LOSS_LEG"].status == "FILLED":
+            state = "stop_hit"
+        elif order.status in ("REJECTED", "CANCELLED") and order.filled_quantity == 0:
+            state = "cancelled"
+        elif any(lg.status in ("OPEN", "PARTIAL") for lg in legs):
+            state = "active" if order.filled_quantity > 0 else "pending"
+        elif order.filled_quantity > 0 and self._held_for(order) > 0 and old != "cancelled":
+            state = "unprotected"
+        else:
+            state = "cancelled" if order.filled_quantity > 0 else old
+        if state != old:
+            order.protection = state
+            self._event(order, "protection", old=old, new=state)
+            if state == "unprotected":
+                self.db.add(SystemEvent(component="execution", level="ERROR",
+                                        message=f"UNPROTECTED position: order {order.id} lost its stop-loss/target legs at the broker; act now"))
+
+    def _flag_unprotected(self, orders: list[Order], why: str) -> None:
+        for o in orders:
+            o.protection = "unprotected"
+            self._event(o, "protection", old="cancelled", new="unprotected", why=why)
+            self.db.add(SystemEvent(component="execution", level="ERROR", message=f"UNPROTECTED position (order {o.id}): {why}"))
+
+    async def cancel_protection(self, order: Order) -> None:
+        """Cancel both protective legs. Fails closed: if a leg may still be live, raises and changes nothing else."""
+        for name, lg in dict(order.legs or {}).items():
+            if lg.get("status") in ("OPEN", "PARTIAL"):
+                try:
+                    await self.broker.cancel_bracket_leg(order.broker_order_id, name)
+                except BrokerTimeout:
+                    raise ExecutionBlocked("protect", ["CANCEL_UNCERTAIN"],
+                                           f"could not confirm cancelling the {name}; check the broker before exiting") from None
+                except BrokerError:
+                    pass   # may already be filled/cancelled: the re-read below decides
+        was = order.protection
+        if was in ("pending", "active"):
+            order.protection = "cancelled"   # intended state: stops the re-read below from raising a false UNPROTECTED alarm
+        await self._sync_bracket(order)      # a leg that is somehow still live flips this back to active/pending
+        if any(v.get("status") in ("OPEN", "PARTIAL") for v in (order.legs or {}).values()):
+            raise ExecutionBlocked("protect", ["CANCEL_FAILED"], "a protective leg is still live at the broker; the exit was not sent")
+        if was in ("pending", "active") and order.protection == "cancelled":
+            self._event(order, "protection", old=was, new="cancelled", why="exit requested")
+        self.db.commit()
+
+    async def _release_protection(self, acc: BrokerAccount, ins: Instrument) -> list[Order]:
+        live = list(self.db.scalars(select(Order).where(Order.broker_account_id == acc.id, Order.instrument_id == ins.id,
+                                                        Order.protection.in_(("pending", "active")))))
+        for o in live:
+            await self.cancel_protection(o)
+        return [o for o in live if o.protection == "cancelled"]
+
+    def _apply_fill(self, order: Order, qty: int, px: D, *, side: str | None = None, estimated: bool = False, leg: str | None = None) -> None:
+        side = side or order.side
         pos = self.db.scalar(select(Position).where(Position.broker_account_id == order.broker_account_id,
                                                     Position.instrument_id == order.instrument_id))
         if pos is None:
@@ -225,7 +364,7 @@ class ExecutionService:
                            avg_price=D(0), realized_pnl=D(0))
             self.db.add(pos)
         realized = D(0)
-        if order.side == "BUY":
+        if side == "BUY":
             tot = pos.quantity + qty
             pos.avg_price = (pos.avg_price * pos.quantity + px * qty) / tot
             pos.quantity = tot
@@ -236,16 +375,19 @@ class ExecutionService:
             pos.realized_pnl += realized
             if pos.quantity == 0:
                 pos.avg_price = D(0)
-        self.db.add(Trade(order_id=order.id, side=order.side, quantity=qty, price=px, realized_pnl=realized,
-                          executed_at=self.clock()))
-        self._event(order, "fill", qty=qty, price=str(px), realized=str(realized))
+        self.db.add(Trade(order_id=order.id, side=side, quantity=qty, price=px, realized_pnl=realized,
+                          price_estimated=estimated, executed_at=self.clock()))
+        self._event(order, "fill", qty=qty, price=str(px), realized=str(realized), side=side, leg=leg, estimated=estimated)
 
     # ------------------------------------------------------------ operator actions
     async def cancel(self, order: Order) -> Order:
         if order.status in TERMINAL or not order.broker_order_id:
             raise ExecutionBlocked("cancel", ["NOT_CANCELLABLE"], f"order is {order.status} / has no broker order id")
         try:
-            await self.broker.cancel_order(order.broker_order_id)
+            if order.protection != "none":
+                await self.broker.cancel_bracket_leg(order.broker_order_id, "ENTRY_LEG")
+            else:
+                await self.broker.cancel_order(order.broker_order_id)
             self._event(order, "cancel_requested")
         except BrokerTimeout:
             self._event(order, "cancel_timeout")  # outcome unknown: status will come from sync
@@ -275,7 +417,7 @@ class ExecutionService:
     # ------------------------------------------------------------ reconciliation
     async def reconcile_orders(self, limit: int = 100) -> dict:
         synced = recovered = errors = 0
-        for o in self.db.scalars(select(Order).where(Order.status.in_(ACTIVE)).order_by(Order.created_at).limit(limit)):
+        for o in self.db.scalars(select(Order).where(or_(Order.status.in_(ACTIVE), Order.protection.in_(prot.LIVE))).order_by(Order.created_at).limit(limit)):
             try:
                 if o.status == "UNKNOWN" and not o.broker_order_id:
                     before = o.status

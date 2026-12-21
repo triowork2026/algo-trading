@@ -3,6 +3,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DataTable, type Column } from "../components/DataTable";
 import { PageHeader } from "../components/PageHeader";
 import { TargetBadge } from "../components/TargetBadge";
+import { ProtectionBadge } from "../components/ProtectionBadge";
 import { api } from "../services/api";
 import { errMsg } from "../types/strategy";
 import type { Order } from "../types/trading";
@@ -40,6 +41,7 @@ export default function Orders() {
     { key: "quantity", header: "Qty", render: (o) => `${o.filled_quantity}/${o.quantity}` },
     { key: "price", header: "Price", render: (o) => o.avg_fill_price ?? o.price ?? "MKT" },
     { key: "status", header: "Status", render: (o) => <span className={`badge text-bg-${o.status === "FILLED" ? "success" : o.needs_attention ? "danger" : ["REJECTED", "CANCELLED"].includes(o.status) ? "secondary" : "info"}`}>{o.status}</span> },
+    { key: "protection", header: "Protection", value: (o) => o.protection ?? "none", render: (o) => <ProtectionBadge state={o.protection} stop={o.stop_price} target={o.target_price} /> },
     { key: "act", header: "", render: (o) => !ACTIVE.includes(o.status) ? null : o.status === "UNKNOWN" ? (
       <button className="btn btn-sm btn-outline-danger" disabled={busy} onClick={() => { setBoid(""); setDlg({ kind: "not_placed", o }); }}>Resolve…</button>
     ) : (
@@ -55,6 +57,8 @@ export default function Orders() {
       <TargetBadge target={target} />
       {error && <div className="alert alert-danger py-2" role="alert">{error}</div>}
       {msg && <div className="alert alert-success py-2">{msg}</div>}
+      {(rows ?? []).some((o) => o.protection === "unprotected") && <div className="alert alert-danger py-2" role="alert">
+        <b>UNPROTECTED position:</b> a protective stop-loss/target was lost or an exit failed after the legs were cancelled. Place a stop yourself in your broker's app or exit the position now.</div>}
       {unknown.length > 0 && <div className="alert alert-warning py-2">
         {unknown.length} order(s) have an UNKNOWN outcome (the broker did not confirm). They were <b>not</b> re-sent. Check your broker's own order screen, then resolve each one here.</div>}
       <div className="d-flex justify-content-end mb-2"><button className="btn btn-sm btn-outline-primary" disabled={busy}

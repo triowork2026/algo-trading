@@ -17,7 +17,7 @@ from app.brokers.registry import get_broker
 from app.core.config import get_settings
 from app.database.session import get_db
 from app.execution import compliance
-from app.execution.auto import quantity_for
+from app.execution.auto import protection_for, quantity_for
 from app.execution.service import ExecutionBlocked, ExecutionService
 from app.models import (AuditLog, Instrument, Order, OrderEvent, Position, Strategy, StrategyVersion, Trade,
                         TradeSignal, User)
@@ -58,7 +58,10 @@ def _order_dict(o: Order, ins: Instrument | None = None, events: list[OrderEvent
          "quantity": o.quantity, "filled_quantity": o.filled_quantity, "price": str(o.price) if o.price is not None else None,
          "avg_fill_price": str(o.avg_fill_price) if o.avg_fill_price is not None else None, "status": o.status,
          "broker_order_id": o.broker_order_id, "created_at": o.created_at.isoformat() if o.created_at else None,
-         "needs_attention": o.status == "UNKNOWN"}
+         "needs_attention": o.status == "UNKNOWN" or o.protection == "unprotected",
+         "stop_price": str(o.stop_price) if o.stop_price is not None else None,
+         "target_price": str(o.target_price) if o.target_price is not None else None,
+         "protection": o.protection, "legs": o.legs or {}}
     if events is not None:
         d["events"] = [{"type": e.event_type, "payload": e.payload, "at": e.created_at.isoformat()} for e in events]
     return d
@@ -129,6 +132,8 @@ class OrderIn(BaseModel):
     quantity: int = Field(gt=0, le=1_000_000)
     order_type: str = Field(default="MARKET", pattern="^(MARKET|LIMIT)$")
     price: D | None = Field(default=None, gt=0)
+    stop_price: D | None = Field(default=None, gt=0)      # protective stop-loss (BUY only; needs target_price too)
+    target_price: D | None = Field(default=None, gt=0)    # protective target
     client_key: str
     confirm: bool = False
 
@@ -145,6 +150,10 @@ def _validate_order_in(b: OrderIn) -> None:
         raise HTTPException(422, "client_key must be 8-64 chars of A-Z a-z 0-9 _ -")
     if b.order_type == "LIMIT" and b.price is None:
         raise HTTPException(422, "LIMIT orders need a price")
+    if (b.stop_price is None) != (b.target_price is None):
+        raise HTTPException(422, "stop_price and target_price must be given together")
+    if b.stop_price is not None and b.side != "BUY":
+        raise HTTPException(422, "protective orders apply to BUY entries only")
 
 
 @orders_r.post("/preview")
@@ -154,7 +163,7 @@ def preview_order(b: OrderIn, user: User = Depends(current_user), db: Session = 
 
     async def go(svc: ExecutionService):
         acc = await svc.ensure_account(user)
-        return svc.preview(user, acc, ins, b.side, b.quantity, b.price, b.client_key, "manual")
+        return svc.preview(user, acc, ins, b.side, b.quantity, b.price, b.client_key, "manual", b.stop_price, b.target_price)
     return call(db, go)
 
 
@@ -170,7 +179,7 @@ def place_order(b: OrderIn, user: User = Depends(current_user), db: Session = De
 
     async def go(svc: ExecutionService):
         o = await svc.submit(user, ins, b.side, b.quantity, key=b.client_key, source="manual",
-                             order_type=b.order_type, price=b.price)
+                             order_type=b.order_type, price=b.price, stop_price=b.stop_price, target_price=b.target_price)
         return _order_dict(o, ins)
     return call(db, go)
 
@@ -322,8 +331,18 @@ def preview_signal(sid: str, user: User = Depends(current_user), db: Session = D
     async def go(svc: ExecutionService):
         acc = await svc.ensure_account(user)
         qty = quantity_for(db, user, svc, ins, sig, svc.held_qty(acc, ins.id))
-        out = svc.preview(user, acc, ins, sig.side, max(qty, 1), None, sig.dedupe_key, "manual")
-        out.update(quantity=qty, signal=_signal_dict(db, sig))
+        try:
+            stop, target = protection_for(db, svc, ins, sig)
+        except ExecutionBlocked as e:
+            stop = target = None
+            out_problem = str(e)
+        else:
+            out_problem = None
+        out = svc.preview(user, acc, ins, sig.side, max(qty, 1), None, sig.dedupe_key, "manual", stop, target)
+        if out_problem:
+            out["protection_problems"].append(out_problem)
+            out["can_submit"] = False
+        out.update(quantity=qty, signal=_signal_dict(db, sig), stop_price=str(stop) if stop else None, target_price=str(target) if target else None)
         if sig.status != "new":
             out["can_submit"] = False
         if _signal_dict(db, sig)["expired"]:
@@ -355,7 +374,9 @@ def approve_signal(sid: str, b: ConfirmIn, user: User = Depends(current_user), d
         qty = quantity_for(db, user, svc, ins, sig, svc.held_qty(acc, ins.id))
         if qty <= 0:
             raise ExecutionBlocked("sizing", ["NO_QUANTITY"], "quantity resolves to zero (no price or nothing held)")
-        o = await svc.submit(user, ins, sig.side, qty, key=sig.dedupe_key, source="manual", signal=sig)
+        stop, target = protection_for(db, svc, ins, sig)
+        o = await svc.submit(user, ins, sig.side, qty, key=sig.dedupe_key, source="manual", signal=sig,
+                             stop_price=stop, target_price=target)
         sig.status = "submitted"
         db.commit()
         return _order_dict(o, ins)
@@ -383,7 +404,10 @@ def list_positions(user: User = Depends(current_user), db: Session = Depends(get
     out = []
     for p, i in rows:
         px = prices.get(i.broker_token)
-        out.append({"id": str(p.id), "symbol": f"{i.exchange}:{i.symbol}", "quantity": p.quantity, "avg_price": str(p.avg_price),
+        bo = db.scalar(select(Order).where(Order.broker_account_id == p.broker_account_id, Order.instrument_id == i.id, Order.protection != "none")
+                       .order_by(Order.created_at.desc()).limit(1))
+        out.append({"protection": bo.protection if bo else "none", "stop_price": str(bo.stop_price) if bo and bo.stop_price else None,
+                    "target_price": str(bo.target_price) if bo and bo.target_price else None, "id": str(p.id), "symbol": f"{i.exchange}:{i.symbol}", "quantity": p.quantity, "avg_price": str(p.avg_price),
                     "last_price": str(px[0]) if px else None,
                     "unrealized_pnl": str((px[0] - p.avg_price) * p.quantity) if px else None,
                     "realized_pnl": str(p.realized_pnl), "reconciled_at": p.reconciled_at.isoformat() if p.reconciled_at else None})

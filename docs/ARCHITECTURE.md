@@ -62,7 +62,10 @@ Single user seeded via CLI (no registration). Argon2 hashes, short-lived JWT in 
 - Fills become `Trade` rows and update `Position`; `reconcile_orders` and `reconcile_positions` (broker wins, discrepancies audited). `app/workers/execution_loop.py` runs both every 30 s (docker `execution-worker`).
 - Manual strategies produce signals the client approves in the UI; `auto` strategies go through `AutoExecutor` with the stricter gate (broker written confirmation + algo status).
 - Prices: `execution/prices.py`. The market worker writes `latest_prices` (Postgres); the API reads the freshest of the in-process demo store and that table. No feed credentials means no prices, so real-broker orders are blocked as STALE_PRICE.
-- Not implemented: live protective SL/target orders and the Dhan order-update stream.
+- **Protective orders** (`execution/protection.py`, `ExecutionService._apply_legs`): a BUY with `stop_price`+`target_price` is placed as one broker *bracket* (Dhan Super Order: entry + target leg + stop-loss leg, one-cancels-other) so protection survives our workers being down. Entry is a marketable LIMIT (last price + `BRACKET_ENTRY_BUFFER_PCT`, default 0.3%). `Order.protection` tracks the state; leg executions become SELL trades and reduce the position. Brokers without the capability (Dhan sandbox) refuse protected orders rather than run unprotected.
+  - Any SELL for that instrument first cancels the live legs (so a leg can never sell the same shares again); if that cannot be confirmed the SELL is not sent. If the SELL then fails, the position is flagged **UNPROTECTED** (System Monitoring alert, Positions/Orders banners). Legs cancelled outside the app are detected on reconcile and flagged the same way.
+  - Dhan's super-order leg details carry no fill price, so leg SELL trades are recorded at the leg level and marked `price_estimated`; the broker position reconciliation remains the truth for quantity.
+- Not implemented: trailing stops, protection for partially filled entries sized differently from the legs, re-attaching legs to an existing position, and the Dhan order-update stream.
 
 ## Phase 6: operations
 - Reports are computed from this app's `trades`/`orders` (broker-reported fills). P&L is gross of brokerage, charges and taxes and is labelled as such; it is not a contract note or tax document.

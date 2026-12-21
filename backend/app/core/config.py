@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     demo_mode: bool = True
     postback_secret: str = ""        # empty = broker postback endpoint disabled
     signal_max_age_s: int = 300      # manual approval of an older signal is refused
+    bracket_entry_buffer_pct: float = 0.3   # marketable-limit buffer for bracket entries (bounded slippage)
     broker: str = "mock"
     # DhanHQ (secrets come from env only; never committed, never logged)
     dhan_client_id: str = ""

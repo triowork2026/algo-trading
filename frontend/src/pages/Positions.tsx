@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { ProtectionBadge } from "../components/ProtectionBadge";
 import { DataTable, type Column } from "../components/DataTable";
 import { PageHeader } from "../components/PageHeader";
 import { api } from "../services/api";
@@ -28,6 +29,7 @@ export default function Positions() {
     { key: "last_price", header: "Last", render: (p) => p.last_price ?? "no feed" },
     { key: "unrealized_pnl", header: "Unrealized", value: (p) => Number(p.unrealized_pnl ?? 0), render: (p) => <span className={pnlCls(p.unrealized_pnl)}>{p.unrealized_pnl ?? "—"}</span> },
     { key: "realized_pnl", header: "Realized", value: (p) => Number(p.realized_pnl), render: (p) => <span className={pnlCls(p.realized_pnl)}>{p.realized_pnl}</span> },
+    { key: "protection", header: "Protection", value: (p) => p.protection ?? "none", render: (p) => <ProtectionBadge state={p.protection} stop={p.stop_price} target={p.target_price} /> },
     { key: "reconciled_at", header: "Reconciled", render: (p) => (p.reconciled_at ? new Date(p.reconciled_at).toLocaleTimeString() : "never") },
     { key: "act", header: "", render: (p) => <button className="btn btn-sm btn-outline-danger" onClick={() => setExit(p)}>Exit…</button> },
   ];
@@ -36,9 +38,10 @@ export default function Positions() {
       <PageHeader title="Positions" subtitle="Open positions. The broker is the source of truth; differences are corrected on reconcile." />
       {error && <div className="alert alert-danger py-2" role="alert">{error}</div>}
       {msg && <div className="alert alert-success py-2">{msg}</div>}
+      {(rows ?? []).some((p) => p.protection === "unprotected") && <div className="alert alert-danger py-2" role="alert"><b>UNPROTECTED position(s).</b> The stop-loss/target orders are gone. Exit the position or place a stop in your broker's app.</div>}
       <div className="d-flex justify-content-end mb-2"><button className="btn btn-sm btn-outline-primary" onClick={reconcile}>Reconcile with broker</button></div>
       <div className="card p-3"><DataTable columns={cols} rows={rows} error={rows ? null : error} emptyMessage="No open positions." /></div>
-      <ConfirmDialog open={!!exit} title="Exit position" body={`Sell ${exit?.quantity} ${exit?.symbol} at market? This goes through the compliance gate and risk checks.`} confirmLabel="Place exit order" onCancel={() => setExit(null)} onConfirm={doExit} />
+      <ConfirmDialog open={!!exit} title="Exit position" body={`Sell ${exit?.quantity} ${exit?.symbol} at market? Any protective stop-loss/target is cancelled first (the exit is not sent if that cannot be confirmed). This goes through the compliance gate and risk checks.`} confirmLabel="Place exit order" onCancel={() => setExit(null)} onConfirm={doExit} />
     </div>
   );
 }

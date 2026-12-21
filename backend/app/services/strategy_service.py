@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.models import AuditLog, Strategy, StrategyPython, StrategyRule, StrategyVersion, User
 from app.core.config import get_settings
-from app.execution import compliance
+from app.execution import compliance, protection
 from app.services import risk_service
 from app.strategies.pysandbox.validator import validate_source
 from app.strategies.schema import StrategyConfig
@@ -95,10 +95,14 @@ def activate(db: Session, user: User, s: Strategy) -> None:
     src = db.scalar(select(StrategyPython.source).where(StrategyPython.version_id == v.id))
     _check(cfg, src)
     if s.execution_mode in ("manual", "auto"):
-        if cfg.stop_loss_pct or cfg.target_pct:
-            raise StrategyError("stop-loss/target are not enforced for live strategies yet (broker-side protective orders "
-                                "are not implemented); remove them or use paper mode", 409)
         st = get_settings()
+        if cfg.stop_loss_pct or cfg.target_pct:
+            if not (cfg.stop_loss_pct and cfg.target_pct):
+                raise StrategyError("live protective orders need BOTH stop_loss_pct and target_pct (the broker's bracket order "
+                                    "takes both); set both or remove them", 409)
+            if not protection.brackets_supported(st):
+                raise StrategyError("this broker environment cannot hold protective orders (Dhan sandbox has no Super Orders), "
+                                    "so a live strategy with stop-loss/target would run unprotected; remove them or use paper mode", 409)
         user_rs = risk_service.get_settings(db, user)
         gate = compliance.check(user_rs.compliance, st, compliance.target_of_settings(st), s.execution_mode)
         if not gate.allowed:

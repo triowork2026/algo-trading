@@ -85,6 +85,28 @@ class OrderInfo:
     raw: dict = field(default_factory=dict)
 
 
+@dataclass
+class LegInfo:
+    """One protective leg of a bracket (super) order."""
+    name: str                   # TARGET_LEG | STOP_LOSS_LEG
+    status: str                 # OPEN | PARTIAL | FILLED | CANCELLED | REJECTED | UNKNOWN
+    quantity: int
+    remaining: int
+    price: Decimal | None = None          # limit price (target)
+    trigger_price: Decimal | None = None  # stop trigger
+    avg_price: Decimal | None = None      # actual fill price when the broker reports it
+
+    @property
+    def filled_quantity(self) -> int:
+        return max(self.quantity - self.remaining, 0) if self.status in ("FILLED", "PARTIAL") else 0
+
+
+@dataclass
+class BracketInfo:
+    entry: OrderInfo
+    legs: list[LegInfo]
+
+
 @dataclass(frozen=True)
 class PositionInfo:
     broker_token: str
@@ -132,6 +154,18 @@ class BrokerAdapter(ABC):
     async def get_orders(self) -> list[OrderInfo]: ...
     @abstractmethod
     async def get_order_status(self, broker_order_id: str) -> OrderInfo: ...
+
+    # --- bracket (entry + broker-resident stop-loss and target, one-cancels-other). Optional capability.
+    supports_brackets = False
+
+    async def place_bracket(self, req: "OrderRequest", stop_price: Decimal, target_price: Decimal) -> str:
+        raise BrokerError(f"{getattr(self, 'name', 'broker')} does not support bracket orders")
+
+    async def get_bracket(self, broker_order_id: str) -> "BracketInfo":
+        raise BrokerError(f"{getattr(self, 'name', 'broker')} does not support bracket orders")
+
+    async def cancel_bracket_leg(self, broker_order_id: str, leg: str) -> None:
+        raise BrokerError(f"{getattr(self, 'name', 'broker')} does not support bracket orders")
 
     def normalize_tag(self, tag: str) -> str:
         """Brokers may restrict tag length/charset; the same normalization is applied when placing and searching."""

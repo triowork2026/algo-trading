@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.brokers.base import BrokerError
+from app.execution import protection as prot
 from app.execution.service import ExecutionBlocked, ExecutionService
 from app.models import Instrument, StrategyVersion, TradeSignal, User
 from app.services import risk_service
@@ -29,6 +30,22 @@ def quantity_for(db: Session, user: User, svc: ExecutionService, ins: Instrument
     return int(cap * D(str(sz["value"])) / 100 / ref[0])
 
 
+def protection_for(db: Session, svc: ExecutionService, ins: Instrument, signal: TradeSignal) -> tuple[D | None, D | None]:
+    """Stop/target prices for a BUY signal from the strategy's stop_loss_pct/target_pct (None, None if it has neither)."""
+    if signal.side != "BUY":
+        return None, None
+    cfg = db.get(StrategyVersion, signal.strategy_version_id).config
+    sl, tp = cfg.get("stop_loss_pct"), cfg.get("target_pct")
+    if not sl and not tp:
+        return None, None
+    ref = svc.prices.get(ins.broker_token)
+    if ref is None:
+        raise ExecutionBlocked("protect", ["NO_PRICE"], "no live price to place the stop-loss/target from")
+    if not (sl and tp):
+        raise ExecutionBlocked("protect", ["BAD_PROTECTION"], "both stop_loss_pct and target_pct are required")
+    return prot.protection_prices(ref[0], sl, tp, ins.tick_size)
+
+
 class AutoExecutor:
     def __init__(self, db: Session, svc: ExecutionService, user: User):
         self.db, self.svc, self.user = db, svc, user
@@ -41,7 +58,9 @@ class AutoExecutor:
         try:
             if qty <= 0:
                 raise ExecutionBlocked("sizing", ["NO_QUANTITY"], "quantity resolves to zero")
-            await self.svc.submit(self.user, ins, sig.side, qty, key=dedupe_key, source="auto", signal=sig)
+            stop, target = protection_for(self.db, self.svc, ins, sig)
+            await self.svc.submit(self.user, ins, sig.side, qty, key=dedupe_key, source="auto", signal=sig,
+                                  stop_price=stop, target_price=target)
             sig.status = "submitted"
         except ExecutionBlocked as e:
             sig.status = "blocked"

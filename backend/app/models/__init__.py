@@ -177,6 +177,11 @@ class Order(Base):
     avg_fill_price: Mapped[Decimal | None] = mapped_column(Money)
     # PENDING -> SUBMITTED -> OPEN/PARTIAL/FILLED/REJECTED/CANCELLED/UNKNOWN(needs reconcile)
     status: Mapped[str] = mapped_column(String(16), default="PENDING", index=True)
+    # Protective bracket (broker-resident stop-loss + target). protection: none|pending|active|target_hit|stop_hit|cancelled|unprotected
+    stop_price: Mapped[Decimal | None] = mapped_column(Money)
+    target_price: Mapped[Decimal | None] = mapped_column(Money)
+    protection: Mapped[str] = mapped_column(String(12), default="none", server_default="none", index=True)
+    legs: Mapped[dict] = mapped_column(JsonType, default=dict)
     created_at: Mapped[datetime] = _now()
     events: Mapped[list["OrderEvent"]] = relationship(back_populates="order")
 
@@ -201,6 +206,7 @@ class Trade(Base):
     price: Mapped[Decimal] = mapped_column(Money)
     fees: Mapped[Decimal] = mapped_column(Money, default=0)
     realized_pnl: Mapped[Decimal] = mapped_column(Money, default=0)
+    price_estimated: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))  # broker did not report the fill price
     executed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 

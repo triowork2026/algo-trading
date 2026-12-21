@@ -20,7 +20,7 @@ from decimal import Decimal
 
 import httpx
 
-from app.brokers.base import (BrokerAdapter, BrokerAuthError, BrokerError, BrokerTimeout, Funds, HoldingInfo,
+from app.brokers.base import (BracketInfo, BrokerAdapter, BrokerAuthError, LegInfo, BrokerError, BrokerTimeout, Funds, HoldingInfo,
                               InstrumentInfo, OrderInfo, OrderRequest, PositionInfo, Profile, RawCandle, Tick)
 from app.market_data.sessions import IST
 
@@ -243,6 +243,64 @@ class DhanBroker(BrokerAdapter):
         if str(j.get("orderStatus", "")) == "REJECTED":
             raise BrokerError("order rejected by broker")
         return str(oid)
+
+    # ---------------------------------------------------------------- bracket = Dhan "Super Order"
+    # Built from docs.dhanhq.co/api/v2/super-orders. NOT available in the sandbox (not in its endpoint list), so none of
+    # this has been exercised against a live Dhan environment: verify with a 1-share order before relying on it.
+    @property
+    def supports_brackets(self) -> bool:  # type: ignore[override]
+        return not self.is_sandbox
+
+    async def place_bracket(self, req: OrderRequest, stop_price: Decimal, target_price: Decimal) -> str:
+        if not self.supports_brackets:
+            raise BrokerError("Dhan sandbox has no Super Order endpoints; bracket orders need the production environment")
+        if req.side != "BUY" or req.quantity <= 0:
+            raise BrokerError("bracket orders are long-only (BUY)")
+        if req.exchange not in SEGMENT:
+            raise BrokerError(f"unsupported exchange {req.exchange}")
+        if req.order_type != "LIMIT" or req.price is None or req.price <= 0:
+            raise BrokerError("bracket entry must be a LIMIT order with a price")
+        if req.product not in ("CNC", "INTRADAY"):
+            raise BrokerError("only CNC and INTRADAY products are supported")
+        if not (0 < stop_price < req.price < target_price):
+            raise BrokerError("need 0 < stop < entry < target")
+        body = {"dhanClientId": self.client_id, "transactionType": "BUY", "exchangeSegment": SEGMENT[req.exchange],
+                "productType": req.product, "orderType": "LIMIT", "securityId": req.broker_token, "quantity": req.quantity,
+                "price": float(req.price), "targetPrice": float(target_price), "stopLossPrice": float(stop_price),
+                "trailingJump": 0}   # docs list trailingJump as required; 0 = no trailing (UNVERIFIED)
+        if req.tag:
+            body["correlationId"] = self.normalize_tag(req.tag)
+        j = await self._request("POST", "/super/orders", json=body, write=True)
+        oid = (j or {}).get("orderId") if isinstance(j, dict) else None
+        if not oid:
+            raise BrokerTimeout("place_bracket response had no orderId; outcome unknown")
+        if str(j.get("orderStatus", "")) == "REJECTED":
+            raise BrokerError("bracket order rejected by broker")
+        return str(oid)
+
+    async def get_bracket(self, broker_order_id: str) -> BracketInfo:
+        j = await self._request("GET", "/super/orders")
+        rows = j if isinstance(j, list) else []
+        row = next((r for r in rows if isinstance(r, dict) and str(r.get("orderId")) == str(broker_order_id)), None)
+        if row is None:
+            raise BrokerError("super order not found in today's super order book")
+        entry = parse_order(row)
+        if str(row.get("orderStatus")) == "CLOSED":   # documented value; treat as finished only if fully filled, else flag
+            entry.status = "FILLED" if entry.filled_quantity >= entry.quantity > 0 else "UNKNOWN"
+        legs = []
+        for lg in row.get("legDetails") or []:
+            st = {"PENDING": "OPEN", "TRANSIT": "OPEN", "MODIFIED": "OPEN", "TRIGGERED": "OPEN", "PART_TRADED": "PARTIAL",
+                  "TRADED": "FILLED", "REJECTED": "REJECTED", "CANCELLED": "CANCELLED", "EXPIRED": "CANCELLED",
+                  "CLOSED": "CANCELLED"}.get(str(lg.get("orderStatus")), "UNKNOWN")
+            nz = lambda v: Decimal(str(v)) if v not in (None, "", 0, 0.0) else None  # noqa: E731
+            legs.append(LegInfo(str(lg.get("legName", "")), st, int(lg.get("quantity") or 0), int(lg.get("remainingQuantity") or 0),
+                                nz(lg.get("price")), nz(lg.get("triggerPrice")), None))   # fill price is not in legDetails
+        return BracketInfo(entry, legs)
+
+    async def cancel_bracket_leg(self, broker_order_id: str, leg: str) -> None:
+        if leg not in ("TARGET_LEG", "STOP_LOSS_LEG", "ENTRY_LEG"):
+            raise BrokerError("unknown bracket leg")
+        await self._request("DELETE", f"/super/orders/{broker_order_id}/{leg}", write=True)
 
     async def modify_order(self, broker_order_id: str, quantity: int | None = None, price: Decimal | None = None) -> None:
         cur = await self._get_order_raw(broker_order_id)  # orderType and validity are required by the API

@@ -30,3 +30,27 @@ test("Live Trading disables placing an order until a passing preview exists", as
 test("errMsg renders structured block reasons", () => {
   expect(errMsg({ response: { data: { detail: { message: "risk blocked", codes: ["QTY_LIMIT"] } } } })).toBe("risk blocked (QTY_LIMIT)");
 });
+
+test("Live Trading never silently drops a lone stop-loss: ordering is disabled until both levels are set", async () => {
+  vi.spyOn(api, "get").mockImplementation((url: string) => Promise.resolve({ data: url === "/compliance"
+    ? { target: "mock", live_trading_enabled: false, values: {}, note: "", gate: { manual: { allowed: true, missing: [] }, auto: { allowed: true, missing: [] } } }
+    : { items: [], total: 0 } }));
+  const { default: LT } = await import("./LiveTrading");
+  const { fireEvent } = await import("@testing-library/react");
+  render(<LT />);
+  await waitFor(() => expect(screen.getByLabelText("Stop-loss price")).toBeInTheDocument());
+  fireEvent.change(screen.getByLabelText("Symbol"), { target: { value: "DEMOA" } });
+  fireEvent.change(screen.getByLabelText("Stop-loss price"), { target: { value: "95" } });
+  expect(screen.getByText(/Enter both a stop-loss and a target/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Preview" })).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("Target price"), { target: { value: "110" } });
+  expect(screen.getByRole("button", { name: "Preview" })).toBeEnabled();
+});
+
+test("Positions flags UNPROTECTED loudly", async () => {
+  vi.spyOn(api, "get").mockResolvedValue({ data: { items: [{ id: "1", symbol: "NSE:DEMOA", quantity: 10, avg_price: "100", last_price: "99", unrealized_pnl: "-10",
+    realized_pnl: "0", reconciled_at: null, protection: "unprotected", stop_price: "95", target_price: "110" }] } });
+  const { default: P } = await import("./Positions");
+  render(<P />);
+  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/UNPROTECTED/));
+});

@@ -12,6 +12,8 @@ function PreviewBox({ p }: { p: Preview }) {
       {p.quantity !== undefined && <div>Quantity: <b>{p.quantity}</b></div>}
       {!p.gate.allowed && <div className="text-danger">Compliance gate: {p.gate.missing.join("; ")}</div>}
       {p.risk.violations.map((v) => <div key={v.code} className="text-danger">{v.code}: {v.msg}</div>)}
+      {p.stop_price && p.target_price && <div>Protective orders: stop-loss <b>{Number(p.stop_price)}</b> / target <b>{Number(p.target_price)}</b> (cancel each other when one fills)</div>}
+      {(p.protection_problems ?? []).map((x) => <div key={x} className="text-danger">Protection: {x}</div>)}
       {p.expired && <div className="text-danger">Signal expired.</div>}
       <div className={p.can_submit ? "pnl-up" : "pnl-down"}>{p.can_submit ? "Passes compliance gate and risk checks." : "Would be blocked."}</div>
     </div>
@@ -25,7 +27,7 @@ export default function LiveTrading() {
   const [msg, setMsg] = useState<string | null>(null);
   const [prev, setPrev] = useState<Record<string, Preview>>({});
   const [busy, setBusy] = useState(false);
-  const [f, setF] = useState({ exchange: "NSE", symbol: "", side: "BUY", quantity: "1", order_type: "MARKET", price: "" });
+  const [f, setF] = useState({ exchange: "NSE", symbol: "", side: "BUY", quantity: "1", order_type: "MARKET", price: "", stop: "", target: "" });
   const [fp, setFp] = useState<Preview | null>(null);
   const [confirming, setConfirming] = useState(false);
   const key = useRef(newKey()); // one key per order attempt: a double click or retry can never place twice
@@ -41,7 +43,9 @@ export default function LiveTrading() {
     try { setMsg(await fn()); } catch (e) { setError(errMsg(e)); } finally { setBusy(false); load(); }
   }
   const body = (confirm: boolean) => ({ exchange: f.exchange, symbol: f.symbol.trim().toUpperCase(), side: f.side, quantity: Number(f.quantity),
-    order_type: f.order_type, price: f.order_type === "LIMIT" ? f.price : undefined, client_key: key.current, confirm });
+    order_type: f.order_type, price: f.order_type === "LIMIT" ? f.price : undefined,
+    stop_price: f.side === "BUY" && f.stop && f.target ? f.stop : undefined, target_price: f.side === "BUY" && f.stop && f.target ? f.target : undefined, client_key: key.current, confirm });
+  const half = f.side === "BUY" && !!f.stop !== !!f.target;   // only one of stop/target: never silently drop it
   const orderMsg = (o: Order) => `Order ${o.status}${o.needs_attention ? ": outcome unknown, see Orders. It was NOT re-sent." : "."}`;
 
   return (
@@ -81,10 +85,15 @@ export default function LiveTrading() {
           <div className="col-md-2"><label className="form-label" htmlFor="qt">Quantity</label><input id="qt" type="number" min={1} className="form-control" value={f.quantity} onChange={(e) => { setF({ ...f, quantity: e.target.value }); setFp(null); }} /></div>
           <div className="col-md-2"><label className="form-label" htmlFor="ot">Type</label><select id="ot" className="form-select" value={f.order_type} onChange={(e) => { setF({ ...f, order_type: e.target.value }); setFp(null); }}><option>MARKET</option><option>LIMIT</option></select></div>
           {f.order_type === "LIMIT" && <div className="col-md-2"><label className="form-label" htmlFor="pr">Limit price</label><input id="pr" type="number" min={0} step="0.05" className="form-control" value={f.price} onChange={(e) => { setF({ ...f, price: e.target.value }); setFp(null); }} /></div>}
+          {f.side === "BUY" && <>
+            <div className="col-md-2"><label className="form-label" htmlFor="sl">Stop-loss price</label><input id="sl" type="number" min={0} step="0.05" className="form-control" placeholder="optional" value={f.stop} onChange={(e) => { setF({ ...f, stop: e.target.value }); setFp(null); }} /></div>
+            <div className="col-md-2"><label className="form-label" htmlFor="tg">Target price</label><input id="tg" type="number" min={0} step="0.05" className="form-control" placeholder="optional" value={f.target} onChange={(e) => { setF({ ...f, target: e.target.value }); setFp(null); }} /></div></>}
         </div>
+        {half && <div className="alert alert-warning py-2 small mt-2" role="alert">Enter both a stop-loss and a target, or clear both. An order with only one is not sent.</div>}
+        {f.side === "BUY" && (f.stop || f.target) && <div className="small text-secondary mt-2">Stop-loss and target are placed at the broker together with the entry (one cancels the other). Both are required; the entry becomes a limit order slightly above the last price.</div>}
         <div className="mt-3 d-flex gap-2">
-          <button className="btn btn-outline-primary" disabled={busy || !f.symbol} onClick={() => run(async () => { setFp((await api.post("/orders/preview", body(false))).data); return "Preview ready."; })}>Preview</button>
-          <button className="btn btn-danger" disabled={busy || !fp?.can_submit} title={fp ? "" : "Preview first"} onClick={() => setConfirming(true)}>Place order…</button>
+          <button className="btn btn-outline-primary" disabled={busy || !f.symbol || half} onClick={() => run(async () => { setFp((await api.post("/orders/preview", body(false))).data); return "Preview ready."; })}>Preview</button>
+          <button className="btn btn-danger" disabled={busy || half || !fp?.can_submit} title={fp ? "" : "Preview first"} onClick={() => setConfirming(true)}>Place order…</button>
         </div>
         {fp && <PreviewBox p={fp} />}
       </div>
@@ -94,7 +103,8 @@ export default function LiveTrading() {
           <div className="modal-dialog modal-dialog-centered"><div className="modal-content fade-in">
             <div className="modal-header"><h5 className="modal-title">Confirm order</h5></div>
             <div className="modal-body">
-              <p className="mb-1"><b>{f.side} {f.quantity} {f.exchange}:{f.symbol.toUpperCase()}</b> {f.order_type === "LIMIT" ? `limit ${f.price}` : "at market"}</p>
+              <p className="mb-1"><b>{f.side} {f.quantity} {f.exchange}:{f.symbol.toUpperCase()}</b> {f.order_type === "LIMIT" ? `limit ${f.price}` : "at market"}
+                {f.side === "BUY" && f.stop && f.target ? ` with stop-loss ${f.stop} and target ${f.target}` : ""}</p>
               <p className="small mb-0">Target: <code>{comp?.target}</code>{comp?.target === "production" ? ". This uses real money." : ". No real money moves."}</p>
             </div>
             <div className="modal-footer">

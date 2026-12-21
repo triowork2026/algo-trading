@@ -11,6 +11,7 @@ For the single operator. Nothing here is legal or regulatory advice; confirm bro
 | Situation | Action |
 |---|---|
 | Order shows **UNKNOWN** | The broker did not confirm. The app never resends. Open the broker's own order screen. Not there → *Resolve → never placed*. There → *Resolve → exists* and enter the broker order id. Never guess. |
+| **UNPROTECTED** position alert | The stop-loss/target legs are gone (cancelled in the broker app, rejected, or an exit failed after they were cancelled). Open the broker app now: place a stop yourself or exit (Positions → Exit). Then check the order's event log. |
 | Something looks wrong / runaway strategy | **Risk → Activate kill switch**. It blocks new entries and pauses manual/auto strategies. It does not cancel orders or close positions: do that deliberately (Orders → Cancel, Positions → Exit). |
 | Execution worker alert (stale heartbeat) | `docker compose logs --tail=100 execution-worker`; `docker compose restart execution-worker`. Run *Reconcile with broker* afterwards. |
 | Broker errors 502 | Check broker status and token. Existing orders stay as they are; reconcile when the broker is back. |
@@ -28,6 +29,6 @@ Cron: `30 18 * * * /opt/algotrade/deployment/scripts/backup.sh`. Copy `backups/`
 - [ ] For automatic strategies: written broker confirmation reference recorded, algo registration status set.
 - [ ] Every risk limit set (the engine blocks entries while any is unset); limits are small for the first live days.
 - [ ] The Dhan live feed is configured (`DHAN_FEED_*`, Data API plan) and has been **verified against real data** (timestamps, prices vs the broker app, System Monitoring shows the market worker streaming). The parser is written from the docs but unverified with live data.
-- [ ] Live protective stop/target orders (**not built yet**): manage exits manually or with Exit.
+- [ ] Protective stop/target orders (Dhan Super Orders) are **unverified against Dhan** (not in the sandbox): place one 1-share protected order in production, confirm both legs appear in the Dhan app, let one trigger or cancel it, and confirm the app's Positions/Trades match. Until then run live strategies without stop-loss/target and manage exits yourself.
 - [ ] `deployment/scripts/preflight.sh` passes; backups tested; the kill-switch drill done once.
 - [ ] Then, and only then, set `LIVE_TRADING_ENABLED=true`, `DHAN_ENV=production` with the production token, restart, and verify **System Monitoring** shows target `production`.
