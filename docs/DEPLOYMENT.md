@@ -10,13 +10,13 @@
 6. Verify: `docker compose ps` (healthy), `curl -k https://localhost/api/v1/system/health`.
 
 ## Services
-postgres, redis (internal network only, not published; reserved for later phases), backend, migrate, market-worker (Dhan feed; idles without `DHAN_FEED_*`), execution-worker (single process; healthcheck = fresh heartbeat), frontend, nginx. All `restart: unless-stopped`, json-file log rotation (10 MB x 5), containers run with `no-new-privileges` and all capabilities dropped (backend image runs as non-root uid 10001).
+postgres, redis (internal network only, not published; reserved for later phases), backend, migrate, market-worker (Dhan feed; idles without `DHAN_FEED_*`), strategy-worker (evaluates active strategies), execution-worker (single process; healthcheck = fresh heartbeat), frontend, nginx. All `restart: unless-stopped`, json-file log rotation (10 MB x 5), containers run with `no-new-privileges` and all capabilities dropped (backend image runs as non-root uid 10001).
 
 ## Backup / restore
 `deployment/scripts/backup.sh` (cron daily; gz dump, 30-day retention, mode 600). Restore: `deployment/scripts/restore.sh backups/<file>.sql.gz` (asks for confirmation; stops app services first). Test a restore on a scratch host before relying on it; copy backups off the server.
 
 ## Notes
-There is no strategy-worker container yet: the strategy runner is not attached to a live process. Run `docker compose exec backend` commands as the non-root `app` user. Update: `git pull && docker compose up -d --build`.
+ Run `docker compose exec backend` commands as the non-root `app` user. Update: `git pull && docker compose up -d --build`.
 
 ## Hardening in place
 - Production refuses to start with a weak/missing `SECRET_KEY` (<32 chars), no `ENCRYPTION_KEY`, insecure cookies, `DEMO_MODE=true`, live trading with a non-Dhan broker, or `BROKER=dhan` without credentials.

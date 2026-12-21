@@ -71,4 +71,12 @@ Single user seeded via CLI (no registration). Argon2 hashes, short-lived JWT in 
 - Not yet: market-data and strategy workers do not report heartbeats (they are not wired yet); email/Telegram alerting; scheduled report generation.
 
 ## Market data worker (`app/workers/market_loop.py`)
-Dhan feed (`brokers/dhan/feed.py`, parser + reconnecting stream) -> `MarketDataService` (candle aggregation, reconnect/backoff) -> `latest_prices` + `market_candles`. The strategy runner is still not attached to a live process.
+Dhan feed (`brokers/dhan/feed.py`, parser + reconnecting stream) -> `MarketDataService` (candle aggregation, reconnect/backoff) -> `latest_prices` + `market_candles`. 
+
+## Strategy worker (`app/workers/strategy_loop.py`)
+Polls `market_candles` (complete candles only) and `latest_prices`; feeds `StrategyRunner`; re-reads active strategies every ~10 s (activation, pause, new versions) and the risk settings every cycle (`expire_all`, because the session is long-lived: the kill switch set by the API is seen within 2 s).
+- **paper**: simulated fills via the risk engine; open paper positions are rebuilt from `paper_trades` after a restart (stop/target re-derived, cash derived: entry costs are not persisted, so it can differ slightly).
+- **manual**: signal stored as `new` for approval on Live Trading. **auto**: `AutoExecutor` -> `ExecutionService` (gate, risk, idempotent submit; the signal's dedupe key is the order key, so a re-run cannot double-send).
+- Candles older than `SIGNAL_MAX_AGE_S` only warm indicators: no catch-up trading after downtime. Python strategies are not run by the worker (they are validated/tested in the sandbox only).
+- Each strategy trades the instrument in its own config; the market worker streams active strategies' instruments automatically (re-evaluated every 30 s).
+- System status alerts when strategies are active but the worker is missing or stale.

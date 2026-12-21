@@ -134,6 +134,10 @@ def status(user: User = Depends(current_user), db: Session = Depends(get_db)):
     if rs.kill_switch: alerts.append("Kill switch is ACTIVE")
     if "execution_loop" not in workers: alerts.append("Execution worker has never reported; reconciliation may not be running")
     elif not workers["execution_loop"]["healthy"]: alerts.append("Execution worker heartbeat is stale")
+    n_active = db.scalar(select(func.count()).select_from(Strategy).where(Strategy.is_active.is_(True), Strategy.paused.is_(False)))
+    sw = workers.get("strategy_loop")
+    if n_active and sw is None: alerts.append(f"{n_active} strategy(ies) are active but the strategy worker has never reported: nothing is evaluating them")
+    elif n_active and sw and not sw["healthy"]: alerts.append("Strategy worker heartbeat is stale: active strategies are not being evaluated")
     if not st.is_simulated:
         mw = workers.get("market_loop")
         if mw is None: alerts.append("Market worker has never reported: no live prices, orders will be blocked as STALE_PRICE")

@@ -47,5 +47,5 @@ class ChainedPrices:
 prices = PriceStore()
 
 
-def price_source(db) -> ChainedPrices:
-    return ChainedPrices(prices, DbPriceReader(db))
+def price_source(db, now=None) -> ChainedPrices:
+    return ChainedPrices(prices, DbPriceReader(db, now) if now else DbPriceReader(db))

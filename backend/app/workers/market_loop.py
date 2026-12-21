@@ -30,7 +30,7 @@ CONSUMER = "worker"
 
 
 def wanted_instruments(db, settings: Settings) -> list[Instrument]:
-    """Instruments to stream: FEED_SYMBOLS + every risk allow-list + open positions. Unknown symbols are skipped."""
+    """Instruments to stream: FEED_SYMBOLS + every risk allow-list + open positions + active strategies. Unknown symbols are skipped."""
     keys: set[str] = {x.strip().upper() for x in settings.feed_symbols.split(",") if x.strip()}
     for rs in db.scalars(select(RiskSettings)):
         keys |= {str(x).upper() for x in (rs.allowed_instruments or [])}
@@ -38,6 +38,10 @@ def wanted_instruments(db, settings: Settings) -> list[Instrument]:
     out = {k: by_key[k] for k in keys if k in by_key}
     for p in db.scalars(select(Position).where(Position.quantity != 0)):
         ins = db.get(Instrument, p.instrument_id)
+        out[f"{ins.exchange}:{ins.symbol}"] = ins
+    from app.strategies.runner import load_specs   # active strategies stream their own instrument automatically
+    for sp in load_specs(db):
+        ins = db.get(Instrument, sp.instrument_id)
         out[f"{ins.exchange}:{ins.symbol}"] = ins
     return [v for _, v in sorted(out.items()) if v.exchange in EXCHANGE_SEGMENT]
 
@@ -63,6 +67,7 @@ class MarketWorker:
             self.candles_saved += 1
 
     async def sync_subscriptions(self) -> None:
+        self.db.expire_all()   # long-lived session: re-read the risk allow-list and positions
         want = wanted_instruments(self.db, self.settings)
         seg: dict[str, str] = {}
         for i in want:  # NSE sorts first; a token shared with BSE keeps the NSE segment (documented limitation)

@@ -208,3 +208,17 @@ def test_execution_uses_worker_prices_so_live_orders_are_not_stale(db, user):
     db.add(LatestPrice(broker_token="2885", price=D("100"), price_ts=now, received_at=now)); db.commit()
     px, age = svc.prices.get("2885")
     assert px == D("100") and age < 5
+
+
+def test_active_strategies_symbols_are_streamed_automatically(db, user):
+    from app.core.config import Settings
+    from app.models import Strategy, StrategyVersion
+    from tests.test_backtest import close_gt
+    a, b, c = seed(db, user)
+    s = Strategy(name="x", kind="visual", execution_mode="paper", is_active=True); db.add(s); db.flush()
+    cfg = close_gt(100, symbol="TCS")
+    v = StrategyVersion(strategy_id=s.id, version=1, config=cfg.model_dump(mode="json"), config_hash="h"); db.add(v); db.flush()
+    s.current_version_id = v.id; db.commit()
+    assert "NSE:TCS" in [f"{i.exchange}:{i.symbol}" for i in wanted_instruments(db, Settings(_env_file=None))]
+    s.paused = True; db.commit()
+    assert "NSE:TCS" not in [f"{i.exchange}:{i.symbol}" for i in wanted_instruments(db, Settings(_env_file=None))]

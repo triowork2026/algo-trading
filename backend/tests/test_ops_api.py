@@ -88,3 +88,11 @@ def test_market_worker_alerts_only_for_real_brokers(ac, db, monkeypatch):
         assert not any("Market worker" in a for a in ac.get("/api/v1/system/status").json()["alerts"])
     finally:
         monkeypatch.setenv("BROKER", "mock"); config.get_settings.cache_clear()
+
+
+def test_alert_when_active_strategy_has_no_worker(ac, db):
+    from app.models import Strategy
+    db.add(Strategy(name="a", kind="visual", execution_mode="paper", is_active=True)); db.commit()
+    assert any("strategy worker has never reported" in a for a in ac.get("/api/v1/system/status").json()["alerts"])
+    heartbeat.beat(db, "strategy_loop", "running 1 strategies")
+    assert not any("strategy worker" in a.lower() for a in ac.get("/api/v1/system/status").json()["alerts"])
