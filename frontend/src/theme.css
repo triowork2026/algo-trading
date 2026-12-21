@@ -1,0 +1,57 @@
+/* Palette per theme; Bootstrap variables are mapped from these. */
+:root, [data-theme="dark"] {
+  --at-bg: #0f1419; --at-surface: #161c24; --at-surface-2: #1d2530; --at-border: #2a3441;
+  --at-text: #e6edf3; --at-muted: #8b98a9; --at-accent: #3b82f6; --at-up: #22c55e; --at-down: #ef4444;
+}
+[data-theme="light"] {
+  --at-bg: #f5f7fa; --at-surface: #ffffff; --at-surface-2: #eef1f6; --at-border: #dde2ea;
+  --at-text: #1a2333; --at-muted: #637085; --at-accent: #2563eb; --at-up: #15803d; --at-down: #dc2626;
+}
+[data-theme="midnight"] {
+  --at-bg: #0b1a33; --at-surface: #10244a; --at-surface-2: #15305f; --at-border: #24427a;
+  --at-text: #e8f0ff; --at-muted: #93a8cf; --at-accent: #38bdf8; --at-up: #34d399; --at-down: #fb7185;
+}
+[data-theme="terminal"] {
+  --at-bg: #031208; --at-surface: #061f0e; --at-surface-2: #0a2b14; --at-border: #14532d;
+  --at-text: #b7f7c8; --at-muted: #5fae7a; --at-accent: #22c55e; --at-up: #4ade80; --at-down: #f87171;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+[data-theme="slate"] {
+  --at-bg: #e6e9ef; --at-surface: #f4f6fa; --at-surface-2: #d9dee8; --at-border: #c3cad8;
+  --at-text: #1f2937; --at-muted: #5b6678; --at-accent: #4f46e5; --at-up: #15803d; --at-down: #b91c1c;
+}
+
+body, [data-bs-theme] {
+  --bs-body-bg: var(--at-bg); --bs-body-color: var(--at-text); --bs-border-color: var(--at-border);
+  --bs-secondary-color: var(--at-muted); --bs-primary: var(--at-accent); --bs-primary-rgb: 59,130,246;
+  --bs-card-bg: var(--at-surface); --bs-link-color: var(--at-accent);
+}
+body { background: var(--at-bg); color: var(--at-text); font-feature-settings: "tnum"; transition: background .2s, color .2s; }
+.text-secondary { color: var(--at-muted) !important; }
+.border, .border-end, .border-bottom { border-color: var(--at-border) !important; }
+
+.sidebar { background: var(--at-surface); width: 240px; }
+.sidebar .brand { font-weight: 700; letter-spacing: .04em; padding: .9rem .75rem; display: flex; gap: .5rem; align-items: center; }
+.sidebar .brand::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--at-accent); }
+.sidebar .nav-link { color: var(--at-muted); border-radius: 6px; font-size: .9rem; padding: .4rem .75rem; }
+.sidebar .nav-link:hover { background: var(--at-surface-2); color: var(--at-text); }
+.sidebar .nav-link.active { background: var(--at-accent); color: #fff; }
+.topbar { background: var(--at-surface); }
+
+.card { background: var(--at-surface); border: 1px solid var(--at-border); border-radius: 10px; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.table { --bs-table-bg: transparent; --bs-table-color: var(--at-text); --bs-table-border-color: var(--at-border); --bs-table-hover-bg: var(--at-surface-2); --bs-table-hover-color: var(--at-text); }
+.table thead th { color: var(--at-muted); font-weight: 600; font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; user-select: none; }
+.form-control, .form-select { background: var(--at-surface-2); border-color: var(--at-border); color: var(--at-text); }
+.form-control:focus { background: var(--at-surface-2); color: var(--at-text); border-color: var(--at-accent); box-shadow: 0 0 0 .2rem color-mix(in srgb, var(--at-accent) 25%, transparent); }
+.btn-primary { --bs-btn-bg: var(--at-accent); --bs-btn-border-color: var(--at-accent); --bs-btn-hover-bg: var(--at-accent); filter: none; }
+.btn-primary:hover { filter: brightness(1.1); }
+.modal-content { background: var(--at-surface); border: 1px solid var(--at-border); }
+
+.pnl-up { color: var(--at-up); } .pnl-down { color: var(--at-down); }
+.stat-card { padding: 1rem; }
+.stat-card .label { color: var(--at-muted); font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; }
+.stat-card .value { font-size: 1.5rem; font-weight: 600; }
+
+.theme-dot { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--at-border); padding: 0; cursor: pointer; }
+.theme-dot.active { border-color: var(--at-accent); box-shadow: 0 0 0 2px var(--at-accent); }
+.login-bg { background: radial-gradient(circle at 20% 10%, color-mix(in srgb, var(--at-accent) 18%, var(--at-bg)), var(--at-bg) 60%); }

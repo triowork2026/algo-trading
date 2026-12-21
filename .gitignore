@@ -221,3 +221,31 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- AlgoTrade Platform ---
+# Secrets (keep .env.example tracked)
+.env
+.env.*
+!.env.example
+deployment/nginx/certs/*
+!deployment/nginx/certs/.gitkeep
+!deployment/nginx/certs/.gitignore
+*.pem
+*.key
+
+# Backend
+backend/.venv/
+backend/.pytest_cache/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/*.tsbuildinfo
+frontend/coverage/
+frontend/playwright-report/
+frontend/test-results/
+
+# Runtime data
+backups/
+*.sql.gz
+*.log
