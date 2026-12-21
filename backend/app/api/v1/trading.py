@@ -142,6 +142,7 @@ class OrderIn(BaseModel):
     price: D | None = Field(default=None, gt=0)
     stop_price: D | None = Field(default=None, gt=0)      # protective stop-loss (BUY only; needs target_price too)
     target_price: D | None = Field(default=None, gt=0)    # protective target
+    trail_jump: D | None = Field(default=None, gt=0)      # trailing-stop step in rupees (needs stop_price and target_price)
     client_key: str
     confirm: bool = False
 
@@ -162,6 +163,8 @@ def _validate_order_in(b: OrderIn) -> None:
         raise HTTPException(422, "stop_price and target_price must be given together")
     if b.stop_price is not None and b.side != "BUY":
         raise HTTPException(422, "protective orders apply to BUY entries only")
+    if b.trail_jump is not None and b.stop_price is None:
+        raise HTTPException(422, "a trailing stop needs a stop_price and a target_price")
 
 
 @orders_r.post("/preview")
@@ -171,7 +174,7 @@ def preview_order(b: OrderIn, user: User = Depends(current_user), db: Session = 
 
     async def go(svc: ExecutionService):
         acc = await svc.ensure_account(user)
-        return svc.preview(user, acc, ins, b.side, b.quantity, b.price, b.client_key, "manual", b.stop_price, b.target_price)
+        return svc.preview(user, acc, ins, b.side, b.quantity, b.price, b.client_key, "manual", b.stop_price, b.target_price, b.trail_jump)
     return call(db, go)
 
 
@@ -187,7 +190,8 @@ def place_order(b: OrderIn, user: User = Depends(current_user), db: Session = De
 
     async def go(svc: ExecutionService):
         o = await svc.submit(user, ins, b.side, b.quantity, key=b.client_key, source="manual",
-                             order_type=b.order_type, price=b.price, stop_price=b.stop_price, target_price=b.target_price)
+                             order_type=b.order_type, price=b.price, stop_price=b.stop_price, target_price=b.target_price,
+                             trail_jump=b.trail_jump)
         return _order_dict(o, ins)
     return call(db, go)
 

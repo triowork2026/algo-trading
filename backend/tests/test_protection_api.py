@@ -126,3 +126,25 @@ def test_auto_executor_places_protected_entry(db, user):
     o = db.scalar(select(Order))
     assert o.status == "FILLED" and o.protection == "active" and o.stop_price == D("95.0000") and sig.status == "submitted"
     reg._MOCK = None
+
+
+def test_manual_order_with_trailing_stop_trails_at_the_broker(ac):
+    body = order_body(stop_price="95", target_price="130", trail_jump="2", client_key="trail-00001")
+    pv = ac.post("/api/v1/orders/preview", json=body).json()
+    assert pv["can_submit"] and pv["protection_problems"] == []
+    o = ac.post("/api/v1/orders", json=body).json()
+    assert o["protection"] == "active" and o["trail_jump"] == "2.0000" and o["stop_price"] == "95.0000"
+    get_broker("mock").set_price("1001", 109)                      # several jumps up: the broker raises the stop
+    assert ac.post("/api/v1/orders/reconcile").json()["orders"]["synced"] >= 1
+    o2 = ac.get(f"/api/v1/orders/{o['id']}").json()
+    assert o2["stop_price"] == "95.0000" and float(o2["current_stop"]) > 95
+    pos = ac.get("/api/v1/positions").json()["items"][0]
+    assert pos["trail_jump"] == "2.0000" and float(pos["current_stop"]) > 95
+
+
+def test_manual_trailing_input_validation(ac):
+    assert ac.post("/api/v1/orders", json=order_body(trail_jump="2", client_key="trail-00002")).status_code == 422          # no stop/target
+    assert ac.post("/api/v1/orders", json=order_body(stop_price="95", target_price="110", trail_jump="0", client_key="trail-00003")).status_code == 422
+    r = ac.post("/api/v1/orders", json=order_body(stop_price="95", target_price="110", trail_jump="15", client_key="trail-00004"))
+    assert r.status_code == 409 and "BAD_PROTECTION" in r.json()["detail"]["codes"]                                      # jump >= entry-to-target
+    assert ac.get("/api/v1/orders").json()["total"] == 0

@@ -54,3 +54,25 @@ test("Positions flags UNPROTECTED loudly", async () => {
   render(<P />);
   await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/UNPROTECTED/));
 });
+
+test("Live Trading: trailing step is only available with both stop-loss and target, and is sent with the preview", async () => {
+  vi.spyOn(api, "get").mockImplementation((url: string) => Promise.resolve({ data: url === "/compliance"
+    ? { target: "mock", live_trading_enabled: false, values: {}, note: "", gate: { manual: { allowed: true, missing: [] }, auto: { allowed: true, missing: [] } } }
+    : { items: [], total: 0 } }));
+  const post = vi.spyOn(api, "post").mockResolvedValue({ data: { target: "mock", gate: { allowed: true, missing: [] }, risk: { approved: true, violations: [] },
+    reference_price: "100", price_known: true, price_age_s: 1, can_submit: true } });
+  const { fireEvent } = await import("@testing-library/react");
+  render(<LiveTrading />);
+  const trail = await screen.findByLabelText("Trailing step (₹)");
+  expect(trail).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("Symbol"), { target: { value: "DEMOA" } });
+  fireEvent.change(screen.getByLabelText("Stop-loss price"), { target: { value: "95" } });
+  expect(trail).toBeDisabled();                                   // a stop alone is not enough
+  fireEvent.change(screen.getByLabelText("Target price"), { target: { value: "110" } });
+  expect(trail).toBeEnabled();
+  fireEvent.change(trail, { target: { value: "2" } });
+  fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+  await waitFor(() => expect(post).toHaveBeenCalled());
+  expect(post.mock.calls[0][0]).toBe("/orders/preview");
+  expect(post.mock.calls[0][1]).toMatchObject({ stop_price: "95", target_price: "110", trail_jump: "2" });
+});
