@@ -16,7 +16,15 @@ from app.strategies.schema import StrategyConfig, validation_errors
 
 builder = APIRouter(prefix="/strategy-builder", tags=["strategy-builder"])
 strategies = APIRouter(prefix="/strategies", tags=["strategies"])
-python = APIRouter(prefix="/python-strategies", tags=["python-strategies"])
+
+
+def _python_enabled() -> None:
+    from app.core.config import get_settings
+    if not get_settings().python_ui_enabled:
+        raise HTTPException(404, "Python strategy editor is disabled")
+
+
+python = APIRouter(prefix="/python-strategies", tags=["python-strategies"], dependencies=[Depends(_python_enabled)])
 
 
 def _cfg(raw: dict) -> StrategyConfig:

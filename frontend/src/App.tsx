@@ -1,6 +1,8 @@
+import type { ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { Loading } from "./components/StateViews";
 import { useAuth } from "./contexts/AuthContext";
+import { useHealth } from "./hooks/useHealth";
 import AppLayout, { NAV } from "./layouts/AppLayout";
 import Dashboard from "./pages/Dashboard";
 import Login from "./pages/Login";
@@ -22,6 +24,13 @@ import Settings from "./pages/Settings";
 import BrokerConnection from "./pages/BrokerConnection";
 import MarketWatch from "./pages/MarketWatch";
 
+/** The Python editor exists only when the server has PYTHON_UI_ENABLED=true; otherwise the URL redirects away. */
+function PythonGate({ children }: { children: ReactNode }) {
+  const { health } = useHealth(60000);
+  if (!health) return <Loading />;
+  return health.python_ui_enabled === true ? <>{children}</> : <Navigate to="/strategies" replace />;
+}
+
 export default function App() {
   const { email, loading } = useAuth();
   if (loading) return <Loading />;
@@ -32,7 +41,7 @@ export default function App() {
         <Route index element={<Dashboard />} />
         <Route path="/strategies" element={<Strategies />} />
         <Route path="/strategy-builder" element={<StrategyBuilder />} />
-        <Route path="/python-editor" element={<PythonEditor />} />
+        <Route path="/python-editor" element={<PythonGate><PythonEditor /></PythonGate>} />
         <Route path="/backtesting" element={<Backtesting />} />
         <Route path="/paper-trading" element={<PaperTrading />} />
         <Route path="/risk" element={<Risk />} />

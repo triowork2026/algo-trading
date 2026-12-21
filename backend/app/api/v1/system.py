@@ -17,4 +17,5 @@ def health(db: Session = Depends(get_db)):
     except Exception:
         db_ok = False
     return {"status": "ok" if db_ok else "degraded", "database": db_ok,
-            "live_trading_enabled": s.live_trading_enabled, "demo_mode": s.demo_mode}
+            "live_trading_enabled": s.live_trading_enabled, "demo_mode": s.demo_mode,
+            "python_ui_enabled": s.python_ui_enabled}

@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     signal_max_age_s: int = 300      # manual approval of an older signal is refused
     bracket_entry_buffer_pct: float = 0.3   # marketable-limit buffer for bracket entries (bounded slippage)
     broker: str = "mock"
+    # Python strategy editor: OFF by default. When off the UI hides everything Python-related and the API refuses to create Python strategies.
+    python_ui_enabled: bool = False
     # DhanHQ (secrets come from env only; never committed, never logged)
     dhan_client_id: str = ""
     dhan_access_token: str = ""

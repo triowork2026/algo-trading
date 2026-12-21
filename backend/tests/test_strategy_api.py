@@ -70,7 +70,7 @@ def test_predefined_build_and_save(auth_client):
         "key": "nope", "exchange": "NSE", "symbol": "X", "position_sizing": SIZING}).status_code == 422
 
 
-def test_python_strategy_saved_validated_and_tested(auth_client):
+def test_python_strategy_saved_validated_and_tested(python_ui, auth_client):
     c = auth_client
     py_cfg = cfg(kind="python", name="py1", entry=None, python_timeframes=["5m"])
     assert c.post("/api/v1/strategies", json={"config": py_cfg}).status_code == 422  # no source
@@ -84,3 +84,19 @@ def test_python_strategy_saved_validated_and_tested(auth_client):
     assert t["ok"] and t["demo_data"] and t["action"] in ("BUY", "HOLD")
     t = c.post("/api/v1/python-strategies/test-run", json={"source": "class TradingStrategy:\n    def generate_signal(self, market_data):\n        while True:\n            pass\n", "timeframes": ["5m"]}).json()
     assert not t["ok"]
+
+
+def test_python_ui_is_off_by_default_and_blocks_python_everywhere(auth_client):
+    c = auth_client
+    assert c.get("/api/v1/system/health").json()["python_ui_enabled"] is False
+    assert c.post("/api/v1/python-strategies/validate", json={"source": GOOD}).status_code == 404
+    assert c.post("/api/v1/python-strategies/test-run", json={"source": GOOD}).status_code == 404
+    r = c.post("/api/v1/strategies", json={"config": cfg(name="py", kind="python", python_timeframes=["5m"], entry=None), "source": GOOD})
+    assert r.status_code == 403 and "disabled" in r.text
+    assert c.post("/api/v1/strategies", json={"config": cfg(name="visual-ok")}).status_code == 201      # everything else unaffected
+
+
+def test_python_ui_on_exposes_flag_and_allows_python(python_ui, auth_client):
+    assert auth_client.get("/api/v1/system/health").json()["python_ui_enabled"] is True
+    assert auth_client.post("/api/v1/python-strategies/validate", json={"source": GOOD}).status_code == 200
+

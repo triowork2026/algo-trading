@@ -3,7 +3,7 @@
 > Do not deploy for live trading until the compliance gate in COMPLIANCE.md is satisfied.
 
 1. Install Docker Engine + compose plugin; run `deployment/scripts/firewall.sh` (SSH/80/443 only).
-2. `cp .env.example .env`; set strong passwords, `SECRET_KEY`, `ENCRYPTION_KEY`. Keep `LIVE_TRADING_ENABLED=false`. `chmod 600 .env`.
+2. `cp .env.example .env`; set strong passwords, `SECRET_KEY`, `ENCRYPTION_KEY`. Keep `LIVE_TRADING_ENABLED=false`. `chmod 600 .env`. `PYTHON_UI_ENABLED` defaults to `false`: the Python strategy editor, its menu entry and all Python strategies are hidden in the UI, and the API refuses to create them (set `true` and restart `backend` to enable). Switching it off does not stop an already-active Python strategy; System Monitoring warns about those.
 3. TLS: place `fullchain.pem` and `privkey.pem` in `deployment/nginx/certs/` (e.g. from Let's Encrypt/certbot).
 4. `deployment/scripts/preflight.sh` (must print `preflight OK`), then `docker compose up -d --build` — the `migrate` service runs `alembic upgrade head` before the backend starts.
 5. Create the single user: `docker compose exec backend python -m app.cli create-user you@example.com`.

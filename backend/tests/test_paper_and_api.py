@@ -150,7 +150,7 @@ def test_backtest_api_runs_and_labels_demo_data(ac):
         assert ac.post("/api/v1/backtesting/run", json=bad).status_code in (404, 422), bad
 
 
-def test_backtest_rejects_python_strategy(ac):
+def test_backtest_rejects_python_strategy(python_ui, ac):
     from tests.test_pysandbox import GOOD
     sid = ac.post("/api/v1/strategies", json={"config": cfg(kind="python", name="pyb", entry=None, python_timeframes=["5m"]),
                                               "source": GOOD}).json()["id"]

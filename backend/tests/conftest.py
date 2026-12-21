@@ -61,3 +61,13 @@ def user(db):
     db.add(u)
     db.commit()
     return u
+
+
+@pytest.fixture
+def python_ui(monkeypatch):
+    """Switch the Python strategy editor ON for a test (it is off by default)."""
+    monkeypatch.setenv("PYTHON_UI_ENABLED", "true")
+    get_settings.cache_clear()
+    yield
+    monkeypatch.delenv("PYTHON_UI_ENABLED")
+    get_settings.cache_clear()

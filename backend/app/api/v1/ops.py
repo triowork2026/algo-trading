@@ -146,6 +146,9 @@ def status(user: User = Depends(current_user), db: Session = Depends(get_db)):
         if mw is None: alerts.append("Market worker has never reported: no live prices, orders will be blocked as STALE_PRICE")
         elif not mw["healthy"]: alerts.append("Market worker heartbeat is stale")
         elif mw["message"].startswith("idle"): alerts.append("Market worker is idle: no DHAN_FEED_* credentials configured, so there are no live prices")
+    if not st.python_ui_enabled:
+        hidden = db.scalar(select(func.count()).select_from(Strategy).where(Strategy.kind == "python", Strategy.is_active.is_(True)))
+        if hidden: alerts.append(f"{hidden} active Python strategy(ies) are hidden because PYTHON_UI_ENABLED=false; they keep running until deactivated")
     if st.broker == "dhan":
         for role in (("order",) if st.dhan_env == "production" else ()) + (("feed",) if st.dhan_feed_access_token else ()):
             ts = tokens.status(role, st)

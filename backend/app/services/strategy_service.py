@@ -57,7 +57,14 @@ def _add_version(db: Session, s: Strategy, cfg: StrategyConfig, source: str | No
     return v
 
 
+def _python_allowed(cfg: StrategyConfig) -> None:
+    from app.core.config import get_settings
+    if cfg.kind == "python" and not get_settings().python_ui_enabled:
+        raise StrategyError("Python strategies are disabled (PYTHON_UI_ENABLED=false)", 403)
+
+
 def create_strategy(db: Session, user: User, cfg: StrategyConfig, source: str | None = None) -> Strategy:
+    _python_allowed(cfg)
     _check(cfg, source)
     if db.scalar(select(Strategy).where(Strategy.name == cfg.name)):
         raise StrategyError("a strategy with this name already exists", 409)
@@ -71,6 +78,7 @@ def create_strategy(db: Session, user: User, cfg: StrategyConfig, source: str | 
 
 
 def new_version(db: Session, user: User, s: Strategy, cfg: StrategyConfig, source: str | None = None) -> StrategyVersion:
+    _python_allowed(cfg)
     _check(cfg, source)
     if cfg.kind != s.kind:
         raise StrategyError("strategy kind cannot change")

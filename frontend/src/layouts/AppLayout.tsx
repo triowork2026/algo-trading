@@ -5,14 +5,14 @@ import { Icon, type IconName } from "../components/Icon";
 import { ThemePicker } from "../components/ThemePicker";
 import { useHealth } from "../hooks/useHealth";
 
-interface NavItem { path: string; label: string; phase: string; icon: IconName; group: string; ready: boolean }
+interface NavItem { path: string; label: string; phase: string; icon: IconName; group: string; ready: boolean; pythonOnly?: boolean }
 
 export const NAV: NavItem[] = [
   { path: "/", label: "Dashboard", phase: "Phase 1", icon: "dashboard", group: "Overview", ready: true },
   { path: "/market-watch", label: "Market Watch", phase: "Phase 2", icon: "chart", group: "Overview", ready: true },
   { path: "/strategies", label: "Strategies", phase: "Phase 3", icon: "strategy", group: "Strategies", ready: true },
   { path: "/strategy-builder", label: "Strategy Builder", phase: "Phase 3", icon: "blocks", group: "Strategies", ready: true },
-  { path: "/python-editor", label: "Python Strategy Editor", phase: "Phase 3", icon: "code", group: "Strategies", ready: true },
+  { path: "/python-editor", label: "Python Strategy Editor", phase: "Phase 3", icon: "code", group: "Strategies", ready: true, pythonOnly: true },
   { path: "/backtesting", label: "Backtesting", phase: "Phase 4", icon: "flask", group: "Trading", ready: true },
   { path: "/paper-trading", label: "Paper Trading", phase: "Phase 4", icon: "paper", group: "Trading", ready: true },
   { path: "/live-trading", label: "Live Trading", phase: "Phase 5", icon: "bolt", group: "Trading", ready: true },
@@ -26,13 +26,15 @@ export const NAV: NavItem[] = [
   { path: "/system", label: "System Monitoring", phase: "Phase 6", icon: "pulse", group: "System", ready: true },
   { path: "/settings", label: "Settings", phase: "Phase 6", icon: "gear", group: "System", ready: true },
 ];
-const GROUPS = [...new Set(NAV.map((n) => n.group))];
 
 export default function AppLayout() {
   const { email, logout } = useAuth();
   const { health, error } = useHealth();
   const { pathname } = useLocation();
   const cur = NAV.find((n) => (n.path === "/" ? pathname === "/" : pathname.startsWith(n.path)));
+  const pythonOn = health?.python_ui_enabled === true;           // hidden until the server says it is on
+  const items = NAV.filter((n) => !n.pythonOnly || pythonOn);
+  const groups = [...new Set(items.map((n) => n.group))];
   const apiOk = error ? false : health ? true : null;
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("sidebar-collapsed") === "1");
   const toggle = () => setCollapsed((c) => { localStorage.setItem("sidebar-collapsed", c ? "0" : "1"); return !c; });
@@ -45,10 +47,10 @@ export default function AppLayout() {
           <div className="brand-text"><div className="brand-name">ALGOTRADE</div><div className="brand-sub">Trading Platform</div></div>
         </div>
         <div className="sidebar-scroll">
-          {GROUPS.map((g) => (
+          {groups.map((g) => (
             <div className="nav-group" key={g}>
               <div className="nav-group-label">{g}</div>
-              {NAV.filter((n) => n.group === g).map((n) => (
+              {items.filter((n) => n.group === g).map((n) => (
                 <NavLink key={n.path} to={n.path} end={n.path === "/"} className="nav-link" title={collapsed ? n.label : undefined} aria-label={n.label}>
                   <Icon name={n.icon} /><span className="nav-text">{n.label}</span>{!n.ready && <span className="nav-soon">Soon</span>}
                 </NavLink>))}

@@ -121,3 +121,12 @@ def test_broker_connection_view_and_test(ac, db, monkeypatch):
 def test_broker_endpoints_require_auth(client):
     assert client.get("/api/v1/broker/connection").status_code == 401
     assert client.post("/api/v1/broker/test").status_code == 401
+
+
+def test_alert_for_active_python_strategies_hidden_by_ui_flag(ac, db, python_ui, monkeypatch):
+    from app.core import config
+    from app.models import Strategy
+    db.add(Strategy(name="py1", kind="python", execution_mode="paper", is_active=True)); db.commit()
+    assert not any("Python" in a for a in ac.get("/api/v1/system/status").json()["alerts"])       # editor on: visible, no alert
+    monkeypatch.setenv("PYTHON_UI_ENABLED", "false"); config.get_settings.cache_clear()
+    assert any("hidden because PYTHON_UI_ENABLED=false" in a for a in ac.get("/api/v1/system/status").json()["alerts"])
