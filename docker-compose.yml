@@ -58,6 +58,8 @@ services:
 
   market-worker:
     <<: *backend
+    depends_on:
+      migrate: { condition: service_completed_successfully }
     # Dhan live feed -> latest prices + candles. Idles (and says so) when no DHAN_FEED_* credentials are set.
     command: ["python", "-m", "app.workers.market_loop"]
     healthcheck:
@@ -69,6 +71,8 @@ services:
 
   strategy-worker:
     <<: *backend
+    depends_on:
+      migrate: { condition: service_completed_successfully }
     # Completed candles -> strategies -> paper / manual signals / auto orders (through the compliance gate and risk engine).
     command: ["python", "-m", "app.workers.strategy_loop"]
     healthcheck:
@@ -80,6 +84,8 @@ services:
 
   execution-worker:
     <<: *backend
+    depends_on:
+      migrate: { condition: service_completed_successfully }
     # Single process: order state transitions must be serialized. Reconciles orders/positions with the broker every 30s.
     command: ["python", "-m", "app.workers.execution_loop"]
     healthcheck:   # unhealthy if the reconcile loop has not reported for 2+ minutes
