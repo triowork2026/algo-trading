@@ -25,5 +25,11 @@ Base `/api/v1`; OpenAPI at `/docs` (disable or protect in production). Errors ar
 
 `execution_mode` accepts only `paper` or `manual`; `auto` is rejected until the compliance gate exists (Phase 5).
 
+| GET/PUT | /risk/settings | limits; unset limits block new entries (fail-closed); `kill_switch` is read-only here |
+| POST | /risk/kill-switch | `{enabled, confirm}`; ON pauses manual/auto strategies, never cancels exits; OFF needs `confirm:true`, nothing auto-resumes |
+| POST | /backtesting/run | strategy, dates (≤30 days), capital, cost params → metrics, trades, equity curve; flagged `is_simulation`, `is_demo_data` |
+| GET | /backtesting/runs, /backtesting/runs/{id} | saved results |
+| GET | /paper-trading/summary, /paper-trading/trades | simulated only |
+
 ## Planned modules
 /broker /market /instruments /strategies /strategy-builder /python-strategies /backtesting /paper-trading /signals /orders /positions /holdings /risk /reports /system. WebSockets: /ws/v1/{market,signals,orders,system}. List endpoints use `?page=&page_size=`. All order-placing endpoints go through compliance gate → risk engine; none accept raw broker calls.
