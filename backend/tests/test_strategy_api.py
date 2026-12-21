@@ -56,8 +56,8 @@ def test_lifecycle_versioning_and_audit(auth_client):
     assert "strategy_activated" in acts and acts.count("strategy_version_created") == 2
 
 
-def test_auto_mode_blocked_and_invalid_rejected(auth_client):
-    assert auth_client.post("/api/v1/strategies", json={"config": cfg(execution_mode="auto")}).status_code == 422
+def test_unknown_mode_and_invalid_rejected(auth_client):
+    assert auth_client.post("/api/v1/strategies", json={"config": cfg(execution_mode="turbo")}).status_code == 422
     assert auth_client.post("/api/v1/strategies", json={"config": cfg(entry=None)}).status_code == 422
 
 

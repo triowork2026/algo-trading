@@ -6,6 +6,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import AuditLog, Strategy, StrategyPython, StrategyRule, StrategyVersion, User
+from app.core.config import get_settings
+from app.execution import compliance
+from app.services import risk_service
 from app.strategies.pysandbox.validator import validate_source
 from app.strategies.schema import StrategyConfig
 
@@ -91,6 +94,15 @@ def activate(db: Session, user: User, s: Strategy) -> None:
     cfg = StrategyConfig.model_validate(v.config)  # never activate an invalid strategy
     src = db.scalar(select(StrategyPython.source).where(StrategyPython.version_id == v.id))
     _check(cfg, src)
+    if s.execution_mode in ("manual", "auto"):
+        if cfg.stop_loss_pct or cfg.target_pct:
+            raise StrategyError("stop-loss/target are not enforced for live strategies yet (broker-side protective orders "
+                                "are not implemented); remove them or use paper mode", 409)
+        st = get_settings()
+        user_rs = risk_service.get_settings(db, user)
+        gate = compliance.check(user_rs.compliance, st, compliance.target_of_settings(st), s.execution_mode)
+        if not gate.allowed:
+            raise StrategyError("compliance gate not satisfied: " + "; ".join(gate.missing), 409)
     s.is_active, s.paused = True, False
     _audit(db, user, "strategy_activated", {"strategy_id": str(s.id), "version": v.version, "mode": s.execution_mode})
     db.commit()

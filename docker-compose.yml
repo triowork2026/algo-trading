@@ -61,8 +61,8 @@ services:
 
   execution-worker:
     <<: *backend
-    # Single process, single concurrency: order submission must be serialized.
-    command: ["celery", "-A", "app.workers.celery_app", "worker", "-Q", "execution", "-c", "1", "-n", "execution@%h"]
+    # Single process: order state transitions must be serialized. Reconciles orders/positions with the broker every 30s.
+    command: ["python", "-m", "app.workers.execution_loop"]
     networks: [internal]
 
   frontend:

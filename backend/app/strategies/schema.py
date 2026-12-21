@@ -78,7 +78,7 @@ class StrategyConfig(Strict):
     description: str = Field(default="", max_length=2000)
     exchange: Literal["NSE", "BSE"]
     symbol: str = Field(min_length=1, max_length=64, pattern=r"^[A-Z0-9&\-]+$")
-    execution_mode: Literal["paper", "manual"] = "paper"  # 'auto' is gated until Phase 5 (compliance gate)
+    execution_mode: Literal["paper", "manual", "auto"] = "paper"  # live modes are gated by the compliance gate
     # `entry`/`exit` are required for visual/predefined; python strategies carry logic in source.
     entry: ConditionGroup | None = None
     exit: ConditionGroup | None = None

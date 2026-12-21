@@ -13,3 +13,7 @@
 
 ## Not done / unknown
 Exact thresholds and dates must be looked up from official sources by the client's compliance contact; they are intentionally not hardcoded here.
+
+
+## Phase 5 gate (implemented)
+Mock and sandbox targets are not gated (no real money). Production requires `LIVE_TRADING_ENABLED=true`, a recorded static IP registration and operator acknowledgement; automatic orders additionally need a recorded written broker confirmation (with reference) and an algo registration status of `not_required` or `registered`. These are the client's own attestations; the app does not verify them and nothing here is regulatory advice or approval. Confirm requirements with your broker.

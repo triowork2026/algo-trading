@@ -55,7 +55,7 @@ def test_valid_and_timeframes():
 
 
 @pytest.mark.parametrize("bad", [
-    cfg(exchange="NYSE"), cfg(execution_mode="auto"), cfg(entry=None), cfg(unknown=1),
+    cfg(exchange="NYSE"), cfg(execution_mode="turbo"), cfg(entry=None), cfg(unknown=1),
     cfg(symbol="bad sym;"), cfg(stop_loss_pct=0), cfg(position_sizing={"mode": "capital_pct", "value": 150}),
     cfg(position_sizing={"mode": "fixed_qty", "value": 1.5}),
     cfg(entry={"op": "AND", "conditions": []}),

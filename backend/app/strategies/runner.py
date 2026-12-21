@@ -44,8 +44,11 @@ def load_specs(db: Session) -> list[Spec]:
 
 
 class StrategyRunner:
-    def __init__(self, db: Session, trader: PaperTrader, specs: list[Spec]):
+    def __init__(self, db: Session, trader: PaperTrader, specs: list[Spec], on_auto=None, held_fn=None):
+        """on_auto(spec, result, signal_id, dedupe_key): hands an auto-mode signal to the execution engine.
+        held_fn(spec) -> bool: whether a live position is held (auto/manual modes)."""
         self.db, self.trader, self.specs = db, trader, specs
+        self.on_auto, self.held_fn = on_auto, held_fn
         self.history: dict[tuple[str, str], deque] = defaultdict(lambda: deque(maxlen=MAX_HISTORY))
         self.last_ltp: dict[str, D] = {}
         self.outcomes: list = []
@@ -80,13 +83,17 @@ class StrategyRunner:
     def _run(self, spec: Spec, c: Candle, price_age_s) -> None:
         key = (spec.cfg.exchange, spec.cfg.symbol)
         data = frames_from_candles({tf: list(self.history[(spec.broker_token, tf)]) for tf in spec.cfg.timeframes})
-        in_pos = key in self.trader.account.positions if spec.mode == "paper" else False
+        in_pos = key in self.trader.account.positions if spec.mode == "paper" else bool(self.held_fn and self.held_fn(spec))
         res = evaluate(spec.cfg, data, in_pos)
         sid = record_signal(self.db, spec.version_id, spec.instrument_id, res)
         if sid is None:
             return  # nothing to do, or duplicate signal for this trigger candle
+        if spec.mode == "auto":
+            if self.on_auto:
+                self.on_auto(spec, res, sid, dedupe_key(spec.version_id, spec.instrument_id, res.action, res.candle_refs))
+            return
         if spec.mode != "paper":
-            return  # manual: stays 'new' awaiting client approval (Phase 5)
+            return  # manual: stays 'new' until the client approves it in Live Trading
         ltp = self.last_ltp.get(spec.broker_token, c.close)
         out = self.trader.handle_signal(spec.cfg, res, ltp, price_age_s, c.end,
                                         dedupe_key(spec.version_id, spec.instrument_id, res.action, res.candle_refs))

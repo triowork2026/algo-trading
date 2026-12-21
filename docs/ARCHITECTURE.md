@@ -55,3 +55,11 @@ Single user seeded via CLI (no registration). Argon2 hashes, short-lived JWT in 
 - **Strategy runner** (`strategies/runner.py`): complete candle → evaluate active strategies → deduped signal → paper trade; manual-mode signals stay `new` for approval (Phase 5).
 - UI: Backtesting, Paper Trading, Risk Management (kill switch with confirmations).
 - Not yet: a worker process wiring MarketDataService + StrategyRunner (needs real feed/history), historical warm-up from a real broker, live-risk context from real positions (Phase 5), Python-strategy backtests, background (Celery) backtests.
+
+
+## Phase 5: execution engine (`backend/app/execution`)
+- `ExecutionService.submit`: idempotency key → compliance gate → broker identity check → risk validation → persist PENDING (committed before the broker call) → place. A timeout marks the order `UNKNOWN` and is recovered by looking the order up by tag; it is **never resent**. Dhan sandbox's order book is empty, so "not found" means "not seen", not "not placed": UNKNOWN orders need operator review.
+- Fills become `Trade` rows and update `Position`; `reconcile_orders` and `reconcile_positions` (broker wins, discrepancies audited). `app/workers/execution_loop.py` runs both every 30 s (docker `execution-worker`).
+- Manual strategies produce signals the client approves in the UI; `auto` strategies go through `AutoExecutor` with the stricter gate (broker written confirmation + algo status).
+- Prices: in-process `PriceStore`; demo mode feeds it from the mock broker. With BROKER=dhan there is no live price feed yet, so orders are blocked as STALE_PRICE until the Dhan market feed is built.
+- Not implemented: live protective SL/target orders, Dhan WebSocket feed and order-update stream.

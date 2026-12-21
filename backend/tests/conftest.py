@@ -30,14 +30,20 @@ def _db():
     yield
 
 
+def _reset(s: Session) -> None:
+    """Empty every app table (TRUNCATE ... CASCADE does not fire the strategy_versions immutability trigger)."""
+    names = ", ".join(t.name for t in dbs.Base.metadata.sorted_tables)
+    s.execute(text(f"TRUNCATE {names} RESTART IDENTITY CASCADE"))
+    s.commit()
+
+
 @pytest.fixture
 def db():
+    import app.models  # noqa: F401  (register tables)
     with Session(dbs.get_engine()) as s:
+        _reset(s)
         yield s
         s.rollback()
-        for t in ("audit_logs", "users"):
-            s.execute(text(f"DELETE FROM {t}"))
-        s.commit()
 
 
 @pytest.fixture

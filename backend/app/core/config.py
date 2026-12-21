@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     # Live trading is OFF unless explicitly enabled AND compliance gate is satisfied.
     live_trading_enabled: bool = False
     demo_mode: bool = True
+    postback_secret: str = ""        # empty = broker postback endpoint disabled
+    signal_max_age_s: int = 300      # manual approval of an older signal is refused
     broker: str = "mock"
     # DhanHQ (secrets come from env only; never committed, never logged)
     dhan_client_id: str = ""

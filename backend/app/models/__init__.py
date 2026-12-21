@@ -187,9 +187,11 @@ class Trade(Base):
     id: Mapped[uuid.UUID] = _uuid_pk()
     order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("orders.id"), index=True)
     broker_trade_id: Mapped[str | None] = mapped_column(String(64), unique=True)
+    side: Mapped[str] = mapped_column(String(4), default="BUY")
     quantity: Mapped[int] = mapped_column(Integer)
     price: Mapped[Decimal] = mapped_column(Money)
     fees: Mapped[Decimal] = mapped_column(Money, default=0)
+    realized_pnl: Mapped[Decimal] = mapped_column(Money, default=0)
     executed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 

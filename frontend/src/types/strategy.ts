@@ -39,5 +39,9 @@ export function errMsg(e: unknown): string {
   const d = (e as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
   if (typeof d === "string") return d;
   if (Array.isArray(d)) return d.map((x) => `${x.loc ?? ""}: ${x.msg}`).join("; ");
+  if (d && typeof d === "object") {
+    const o = d as { message?: string; codes?: string[] };
+    return [o.message, o.codes?.length ? `(${o.codes.join(", ")})` : ""].filter(Boolean).join(" ") || "Request blocked";
+  }
   return "Request failed";
 }

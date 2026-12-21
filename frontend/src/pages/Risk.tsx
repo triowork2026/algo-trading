@@ -4,6 +4,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ErrorState, Loading } from "../components/StateViews";
 import { api } from "../services/api";
 import { errMsg } from "../types/strategy";
+import { CompliancePanel } from "../components/CompliancePanel";
 
 interface Settings {
   max_capital: string; max_order_value: string; max_daily_loss: string; max_exposure: string;
@@ -73,6 +74,7 @@ export default function Risk() {
         </div>
         <div className="mt-3"><button className="btn btn-primary" onClick={save}>Save limits</button></div>
       </div>
+      <CompliancePanel />
       <ConfirmDialog open={dlg === "on"} title="Activate kill switch" body="New entries will be blocked immediately and manual/auto strategies paused. Open positions are not touched." confirmLabel="Activate" onCancel={() => setDlg(null)} onConfirm={() => kill(true)} />
       <ConfirmDialog open={dlg === "off"} title="Disable kill switch" body="New entries become possible again, subject to risk limits. Paused strategies will not resume automatically." confirmLabel="Disable" onCancel={() => setDlg(null)} onConfirm={() => kill(false)} />
     </div>

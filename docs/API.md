@@ -23,13 +23,31 @@ Base `/api/v1`; OpenAPI at `/docs` (disable or protect in production). Errors ar
 | POST | /python-strategies/test-run | sandbox run on SYNTHETIC demo candles; max 2 concurrent |
 | GET | /broker/status | |
 
-`execution_mode` accepts only `paper` or `manual`; `auto` is rejected until the compliance gate exists (Phase 5).
+`execution_mode` is `paper`, `manual` or `auto`. Activating a manual/auto strategy is refused (409) when the compliance gate for the current broker target is unsatisfied, or when the strategy has a stop-loss/target (protective live orders are not implemented yet).
 
 | GET/PUT | /risk/settings | limits; unset limits block new entries (fail-closed); `kill_switch` is read-only here |
 | POST | /risk/kill-switch | `{enabled, confirm}`; ON pauses manual/auto strategies, never cancels exits; OFF needs `confirm:true`, nothing auto-resumes |
 | POST | /backtesting/run | strategy, dates (≤30 days), capital, cost params → metrics, trades, equity curve; flagged `is_simulation`, `is_demo_data` |
 | GET | /backtesting/runs, /backtesting/runs/{id} | saved results |
 | GET | /paper-trading/summary, /paper-trading/trades | simulated only |
+
+## Phase 5: live execution (every order path = idempotency → compliance gate → risk engine → broker)
+| Method | Path | Notes |
+|---|---|---|
+| GET/PUT | /compliance | target (mock/sandbox/production), gate status for manual/auto, recorded attestations. Recording never grants permission |
+| GET | /instruments, POST /instruments/sync | search / load from broker master |
+| POST | /orders/preview | dry run of gate + risk, no side effects |
+| POST | /orders | manual order; needs `client_key` (8-64 chars, idempotency) and `confirm:true`. Same key returns the same order; never sent twice |
+| GET | /orders, /orders/{id} | list (`status`), detail with event log |
+| POST | /orders/{id}/sync, /cancel | refresh from / cancel at broker |
+| POST | /orders/{id}/resolve | operator decision for an UNKNOWN order (`not_placed` or `placed`+broker id), needs `confirm` |
+| POST | /orders/reconcile | reconcile active orders and positions (broker wins) |
+| POST | /orders/postback/{secret} | broker postback; 404 unless `POSTBACK_SECRET` set; payload untrusted, only triggers a re-fetch |
+| GET | /signals, POST /signals/{id}/preview, approve, reject | manual approval; approve needs `confirm`, signals expire after `SIGNAL_MAX_AGE_S` |
+| GET | /positions, POST /positions/{id}/exit | exit is a normal SELL through gate + risk (allowed under kill switch) |
+| GET | /holdings, /trades | broker holdings (read-only); executions |
+
+Errors: 409 `{stage, codes, message}` when blocked by gate/risk/sizing (no broker call made); 502 on broker errors. A broker timeout yields an order with status `UNKNOWN` (HTTP 201): the engine never resends; it looks the order up by its correlation tag, and otherwise an operator must resolve it.
 
 ## Planned modules
 /broker /market /instruments /strategies /strategy-builder /python-strategies /backtesting /paper-trading /signals /orders /positions /holdings /risk /reports /system. WebSockets: /ws/v1/{market,signals,orders,system}. List endpoints use `?page=&page_size=`. All order-placing endpoints go through compliance gate → risk engine; none accept raw broker calls.
