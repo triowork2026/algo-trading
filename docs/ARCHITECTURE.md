@@ -1,0 +1,37 @@
+# Architecture
+
+## Overview
+Single-client NSE/BSE equity algo platform. Modular monolith (FastAPI) + Celery workers, PostgreSQL, Redis, React SPA behind Nginx.
+
+```
+React SPA ──HTTPS──> Nginx ──> FastAPI (REST /api/v1, WS /ws/v1)
+                                   │
+        ┌──────────────┬───────────┼───────────────┬──────────────┐
+   market-worker   strategy-worker │         execution-worker     │
+   (broker WS →    (candles →      │         (signal → risk →     │
+    candles)        signals)       │          broker order)       │
+        └──────── Redis (pub/sub, queues, cache) ────────────────┘
+                                   │
+                              PostgreSQL
+```
+
+## Layering rules
+- `brokers/` — only place that talks to a broker. Common `BrokerAdapter` ABC; `mock/` for dev (can never route to a real endpoint); one real adapter chosen after official docs/credentials exist.
+- `strategies/` — pure: candles in, `Signal` out. No broker, DB or order access. Python strategies run in a separate sandboxed subprocess (rlimits, no network, AST allowlist), never `exec()` in the API process.
+- `risk/` — independent of strategies. Every order intent (manual, auto, paper-to-live never) passes `RiskEngine.validate()`; enforced server-side.
+- `execution/` — the only path to `place_order`. Order: compliance gate → authorization → risk → idempotency key → persist `PENDING` → submit. On timeout: **never retry**; query broker order book by idempotency tag/ref first. Submission success ≠ fill; state moves only via postback/reconciliation.
+- `paper_trading/` — separate tables (`paper_trades`) and a simulated broker; no import path to live adapters.
+- `market_data/` — candle aggregation (Asia/Kolkata sessions, UTC storage), unique (instrument, timeframe, ts), only closed candles feed strategies (no look-ahead), stale-feed detection.
+
+## Safety gates (all must pass for live orders)
+1. `LIVE_TRADING_ENABLED=false` by default (env).
+2. Compliance gate record: written broker confirmation + eligibility flags, set by the client in DB, audited.
+3. Verified broker account identity matches configured account.
+4. Kill switch off, risk checks pass, market feed healthy.
+
+## Auth
+Single user seeded via CLI (no registration). Argon2 hashes, short-lived JWT in HttpOnly SameSite cookie, CSRF header for mutating calls, login rate limiting. Broker credentials Fernet-encrypted at rest; tokens never logged.
+
+## Key decisions
+- Custom event-driven backtester (avoids Backtrader's maintenance/dependency issues); pandas/numpy indicators implemented in-house to avoid TA-Lib native build in Docker (pandas-ta optional).
+- Python 3.12 in containers (dev venv may be newer).

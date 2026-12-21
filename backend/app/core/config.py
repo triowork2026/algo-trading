@@ -1,0 +1,37 @@
+from functools import lru_cache
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    env: str = "development"
+    database_url: str = "postgresql+psycopg://algo:devpass@127.0.0.1:55432/algotrade"
+    redis_url: str = "redis://127.0.0.1:6379/0"
+    secret_key: str = Field(default="change-me-dev-only-0123456789abcdef", min_length=16)
+    # Fernet key (urlsafe base64, 32 bytes) for broker credential encryption
+    encryption_key: str = ""
+    access_token_minutes: int = 60
+    cookie_secure: bool = False
+    login_max_attempts: int = 5
+    login_window_seconds: int = 300
+    # Live trading is OFF unless explicitly enabled AND compliance gate is satisfied.
+    live_trading_enabled: bool = False
+    demo_mode: bool = True
+    broker: str = "mock"
+
+    def assert_production_safe(self) -> None:
+        if self.env == "production":
+            if self.secret_key.startswith("change-me"):
+                raise RuntimeError("SECRET_KEY must be set in production")
+            if not self.encryption_key:
+                raise RuntimeError("ENCRYPTION_KEY must be set in production")
+            if not self.cookie_secure:
+                raise RuntimeError("COOKIE_SECURE must be true in production")
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
