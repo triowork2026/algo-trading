@@ -1,0 +1,38 @@
+{
+  "name": "algo-trading",
+  "productName": "Algo Trading",
+  "version": "1.0.0",
+  "description": "Realtime algorithmic trading desktop app (paper trading)",
+  "author": "Algo Trading <noreply@example.com>",
+  "homepage": "https://github.com/triowork2026/algo-trading",
+  "license": "MIT",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test \"test/*.test.js\"",
+    "dist:linux": "electron-builder --linux deb --publish never",
+    "dist:win": "electron-builder --win nsis --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.triowork2026.algotrading",
+    "productName": "Algo Trading",
+    "directories": { "output": "dist" },
+    "files": ["src/**/*", "package.json"],
+    "linux": {
+      "target": ["deb"],
+      "category": "Office",
+      "maintainer": "Algo Trading <noreply@example.com>",
+      "artifactName": "${name}_${version}_${arch}.${ext}"
+    },
+    "deb": { "depends": ["libgtk-3-0", "libnotify4", "libnss3", "libxss1", "libxtst6", "xdg-utils", "libatspi2.0-0", "libuuid1", "libsecret-1-0"] },
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "artifactName": "${name}-setup-${version}.${ext}"
+    },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true }
+  }
+}

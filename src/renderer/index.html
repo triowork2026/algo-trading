@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'">
+<title>Algo Trading</title>
+<style>
+ body{font:14px system-ui;margin:20px;background:#0f1115;color:#e6e6e6}
+ h1{font-size:18px} .row{display:flex;gap:24px;margin:12px 0}
+ .card{background:#181b22;padding:12px 16px;border-radius:8px;min-width:140px}
+ .pos{color:#3ecf8e}.neg{color:#ff6b6b} button{padding:6px 14px;margin-right:8px}
+ table{border-collapse:collapse;width:100%}td,th{padding:4px 8px;text-align:left;border-bottom:1px solid #2a2f3a}
+</style></head><body>
+<h1>Algo Trading <small>(paper trading — no real orders)</small></h1>
+<button id="start">Start strategy</button><button id="pause">Pause</button>
+<div class="row">
+ <div class="card">Equity<br><b id="equity">-</b></div>
+ <div class="card">Cash<br><b id="cash">-</b></div>
+ <div class="card">P&amp;L<br><b id="pnl">-</b></div>
+</div>
+<h3>Prices</h3><table id="prices"></table>
+<h3>Recent trades</h3><table id="trades"></table>
+<script src="renderer.js"></script>
+</body></html>
