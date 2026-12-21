@@ -35,3 +35,8 @@ Single user seeded via CLI (no registration). Argon2 hashes, short-lived JWT in 
 ## Key decisions
 - Custom event-driven backtester (avoids Backtrader's maintenance/dependency issues); pandas/numpy indicators implemented in-house to avoid TA-Lib native build in Docker (pandas-ta optional).
 - Python 3.12 in containers (dev venv may be newer).
+
+## Phase 2 status (implemented)
+- `brokers/base.py` adapter ABC + `BrokerTimeout` (outcome unknown → caller must check order book, never blind-retry). `brokers/mock/` is in-memory, synthetic, `is_mock=True`, with failure hooks (`timeout_accepted`, `timeout_lost`, `reject`) for reconciliation tests. `registry.get_broker()` raises for dhan/upstox/zerodha until real adapters exist.
+- `market_data/`: `sessions.py` (IST, injected holidays), `candles.py` (aligned buckets, complete-only emission, late/duplicate/off-session drops, no gap fabrication, `resample` with `as_of` for no look-ahead), `feed_monitor.py` (stale tick + heartbeat), `subscriptions.py` (ref-counted), `service.py` (stream→monitor→aggregator, reconnect with backoff), `store.py` (idempotent complete-candle persistence).
+- Not yet: real broker adapter, instrument master sync job, historical backfill job, WebSocket fan-out to the UI, depth handling.
