@@ -10,6 +10,7 @@ import asyncio
 import uuid
 
 from app.brokers.base import OrderRequest
+from app.brokers.base import BrokerError
 from app.brokers.registry import get_broker
 from app.core.config import get_settings
 
@@ -49,4 +50,7 @@ async def main() -> None:
     await b.aclose()
 
 
-asyncio.run(main())
+try:
+    asyncio.run(main())
+except BrokerError as e:
+    raise SystemExit(f"FAILED: {e}\n(HTTP 400 'Invalid Token' on sandbox usually means a production token was used; sandbox needs a separate token from cloud.dhanhq.co)")
