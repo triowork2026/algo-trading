@@ -14,7 +14,7 @@ Upstox and Zerodha adapters are not implemented.
 | place / modify / cancel | `POST /orders`, `PUT /orders/{id}`, `DELETE /orders/{id}` | need whitelisted static IP in production; modify first reads the order (orderType + validity are required) |
 | order book / status | `GET /orders`, `GET /orders/{id}` | status mapping below |
 | positions / holdings | `GET /positions`, `GET /holdings` | |
-Not implemented: live market WebSocket, order-update WebSocket / postback (reconciliation uses polling for now).
+Order-update WebSocket: see "Dhan order-update stream" below. Not implemented: postbacks.
 
 ## Safety behaviour
 - Sandbox by default (`https://sandbox.dhan.co/v2`). Production (`https://api.dhan.co/v2`) is refused unless `LIVE_TRADING_ENABLED=true` (and, from Phase 5, the compliance gate). Sandbox and production tokens are separate; never mix them.
@@ -61,7 +61,17 @@ Implemented from the official Live Market Feed page: `wss://api-feed.dhan.co`, Q
 - Price age is measured from the exchange's last-trade time. Ticks stamped >10 min in the future are dropped (counted in the heartbeat). A token listed on both NSE and BSE streams the NSE one only.
 - Auth failures (806-810) back off 2 minutes instead of hammering the server (code 805 warns of blocking).
 - **Not yet verified with live data** (no Data API plan was available): the epoch convention of last-trade time, and whether one WebSocket message can carry several packets (the parser handles both). Run it against the real feed outside market hours and during a session before trusting prices for live orders.
-- Not implemented: Dhan live order-update WebSocket (reconciliation polls every 30 s instead), market depth, index/F&O packets.
+- Not implemented: market depth, index/F&O packets.
 
 ## Protective orders on Dhan (Super Orders) - UNVERIFIED
 Built from the Super Order pages (`POST /super/orders`, `GET /super/orders`, `DELETE /super/orders/{id}/{leg}`). **They are not in Dhan's sandbox endpoint list**, so the adapter refuses them there (`supports_brackets` is false) and the app refuses to activate/send protected orders in that environment. Assumptions to verify with a 1-share production order: `trailingJump: 0` means no trailing (the docs list the field as required); an entry-leg status of `CLOSED` after a leg executes (treated as filled only when fully filled, otherwise `UNKNOWN`); leg statuses map PENDING/TRANSIT/MODIFIED/TRIGGERED to open and TRADED to filled; the leg details contain no fill price, so leg exits are recorded at the leg's level with `price_estimated`. Order placement needs the whitelisted static IP like every order API.
+
+## Dhan order-update stream (production only) - UNVERIFIED
+Built from the Live Order Update page: `wss://api-order-update.dhan.co`, login message `{"LoginReq":{"MsgCode":42,"ClientId":..,"Token":..},"UserType":"SELF"}` (the token travels in that message, never in the URL, and is never logged), updates as `{"Type":"order_alert","Data":{...}}`. It is **not documented for the sandbox**, so it runs only when `BROKER=dhan`, `DHAN_ENV=production`, `LIVE_TRADING_ENABLED=true` and the order credentials are set; otherwise `execution-worker` reports `order_stream: disabled...` and nothing connects.
+
+- **A push is only a hint.** Nothing in it is written to the database. The worker uses it to decide *which* order to re-fetch from the REST API (matched by broker order id, algo order id, or the correlation id derived from our idempotency key; bracket-leg updates re-check that instrument's protected orders). Forged or garbled messages therefore cannot change state. IDs are format-checked and messages over 64 KB are dropped.
+- UNKNOWN orders are still recovered only by the tag lookup; an id from a push is never adopted.
+- Terminal updates (TRADED/CANCELLED/REJECTED/EXPIRED) and updates for orders we do not know (placed in the broker app) also trigger a position reconcile.
+- The 30 s polling reconcile keeps running as the safety net. After every (re)connect a full reconcile runs to cover what was missed. Reconnects back off 1 s up to 60 s (2 min after an auth failure).
+- System Monitoring alerts "Order update stream disconnected (30 s polling continues)" when the `order_stream` heartbeat is stale or not `connected`.
+- To verify: with a 1-share production order, confirm the field names (`OrderNo`, `AlgoOrdNo`, `CorrelationId`, `SecurityId`, `Status`, `LegNo`, `Remarks`) and that fills show up in Orders within about a second.

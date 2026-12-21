@@ -145,6 +145,11 @@ def status(user: User = Depends(current_user), db: Session = Depends(get_db)):
         if mw is None: alerts.append("Market worker has never reported: no live prices, orders will be blocked as STALE_PRICE")
         elif not mw["healthy"]: alerts.append("Market worker heartbeat is stale")
         elif mw["message"].startswith("idle"): alerts.append("Market worker is idle: no DHAN_FEED_* credentials configured, so there are no live prices")
+    if st.broker == "dhan" and st.dhan_env == "production" and st.live_trading_enabled:
+        os_ = workers.get("order_stream")
+        if os_ is None: alerts.append("Order update stream has never reported (30 s polling continues)")
+        elif not os_["healthy"] or not os_["message"].startswith("connected"):
+            alerts.append("Order update stream disconnected (30 s polling continues)")
     return {"database": db_ok, "broker": st.broker, "target": compliance.target_of_settings(st), "demo_mode": st.demo_mode,
             "live_trading_enabled": st.live_trading_enabled, "kill_switch": rs.kill_switch, "workers": workers,
             "orders": {"active": active, "unknown": unknown, "unprotected": unprot},

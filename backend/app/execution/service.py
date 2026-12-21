@@ -414,6 +414,36 @@ class ExecutionService:
         self.db.commit()
         return order
 
+    # ------------------------------------------------------------ broker update hints (order-update stream)
+    async def apply_hint(self, hint, user: User | None = None) -> dict:
+        """A broker push said "something changed". Nothing in the hint is trusted: matching local orders are re-fetched from the
+        broker REST API. Hints about orders we do not know (placed in the broker app) only trigger a position reconcile."""
+        live = list(self.db.scalars(select(Order).where(or_(Order.status.in_(ACTIVE), Order.protection.in_(prot.LIVE)))))
+        ids = {i for i in (hint.order_no, hint.algo_order_no) if i}
+        corr = hint.correlation_id
+        hit = [o for o in live if (o.broker_order_id and o.broker_order_id in ids)
+               or (corr and self.broker.normalize_tag(o.idempotency_key) == corr)]
+        if hint.super_order or hint.algo_order_no:   # a leg's own id is not stored locally: look at that instrument's live brackets
+            tok = hint.security_id
+            if tok:
+                inst = {i.id for i in self.db.scalars(select(Instrument).where(Instrument.broker_token == tok))}
+                hit += [o for o in live if o.protection in prot.LIVE and o.instrument_id in inst and o not in hit]
+        synced = 0
+        for o in hit:
+            try:
+                if o.status == "UNKNOWN" and not o.broker_order_id:
+                    await self._recover_unknown(o)   # verify by tag lookup; never adopt an id from the push itself
+                else:
+                    await self.sync_order(o)
+                synced += 1
+            except BrokerError as e:
+                self._event(o, "sync_failed", error=str(e)[:200])
+                self.db.commit()
+        positions = None
+        if user is not None and (hint.status in ("TRADED", "CANCELLED", "REJECTED", "EXPIRED") or not hit):
+            positions = await self.reconcile_positions(user)
+        return {"matched": len(hit), "synced": synced, "positions_checked": positions is not None}
+
     # ------------------------------------------------------------ reconciliation
     async def reconcile_orders(self, limit: int = 100) -> dict:
         synced = recovered = errors = 0
