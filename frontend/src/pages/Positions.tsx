@@ -29,7 +29,7 @@ export default function Positions() {
     { key: "last_price", header: "Last", render: (p) => p.last_price ?? "no feed" },
     { key: "unrealized_pnl", header: "Unrealized", value: (p) => Number(p.unrealized_pnl ?? 0), render: (p) => <span className={pnlCls(p.unrealized_pnl)}>{p.unrealized_pnl ?? "—"}</span> },
     { key: "realized_pnl", header: "Realized", value: (p) => Number(p.realized_pnl), render: (p) => <span className={pnlCls(p.realized_pnl)}>{p.realized_pnl}</span> },
-    { key: "protection", header: "Protection", value: (p) => p.protection ?? "none", render: (p) => <ProtectionBadge state={p.protection} stop={p.stop_price} target={p.target_price} /> },
+    { key: "protection", header: "Protection", value: (p) => p.protection ?? "none", render: (p) => <ProtectionBadge state={p.protection} stop={p.stop_price} target={p.target_price} trail={p.trail_jump} current={p.current_stop} /> },
     { key: "reconciled_at", header: "Reconciled", render: (p) => (p.reconciled_at ? new Date(p.reconciled_at).toLocaleTimeString() : "never") },
     { key: "act", header: "", render: (p) => <button className="btn btn-sm btn-outline-danger" onClick={() => setExit(p)}>Exit…</button> },
   ];

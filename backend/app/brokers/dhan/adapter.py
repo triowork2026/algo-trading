@@ -251,7 +251,8 @@ class DhanBroker(BrokerAdapter):
     def supports_brackets(self) -> bool:  # type: ignore[override]
         return not self.is_sandbox
 
-    async def place_bracket(self, req: OrderRequest, stop_price: Decimal, target_price: Decimal) -> str:
+    async def place_bracket(self, req: OrderRequest, stop_price: Decimal, target_price: Decimal,
+                            trailing_jump: Decimal | None = None) -> str:
         if not self.supports_brackets:
             raise BrokerError("Dhan sandbox has no Super Order endpoints; bracket orders need the production environment")
         if req.side != "BUY" or req.quantity <= 0:
@@ -264,10 +265,13 @@ class DhanBroker(BrokerAdapter):
             raise BrokerError("only CNC and INTRADAY products are supported")
         if not (0 < stop_price < req.price < target_price):
             raise BrokerError("need 0 < stop < entry < target")
+        if trailing_jump is not None and not (0 < trailing_jump < req.price - stop_price + (target_price - req.price)):
+            raise BrokerError("trailing jump must be positive and smaller than the stop-to-target range")
         body = {"dhanClientId": self.client_id, "transactionType": "BUY", "exchangeSegment": SEGMENT[req.exchange],
                 "productType": req.product, "orderType": "LIMIT", "securityId": req.broker_token, "quantity": req.quantity,
                 "price": float(req.price), "targetPrice": float(target_price), "stopLossPrice": float(stop_price),
-                "trailingJump": 0}   # docs list trailingJump as required; 0 = no trailing (UNVERIFIED)
+                # docs list trailingJump as required: 0 = no trailing; otherwise the rupee step by which the stop trails (UNVERIFIED semantics)
+                "trailingJump": float(trailing_jump) if trailing_jump else 0}
         if req.tag:
             body["correlationId"] = self.normalize_tag(req.tag)
         j = await self._request("POST", "/super/orders", json=body, write=True)

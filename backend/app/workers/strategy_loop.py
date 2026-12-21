@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app.brokers.base import BrokerError
 from app.brokers.registry import get_broker
 from app.core.config import Settings, get_settings
+from app.execution import trailing
 from app.core.logging import configure_logging
 from app.database.session import get_db
 from app.execution.auto import AutoExecutor
@@ -94,7 +95,10 @@ class StrategyWorker:
                 continue
             stop = t.entry_price * (1 - D(str(sp.cfg.stop_loss_pct)) / 100) if sp.cfg.stop_loss_pct else None
             target = t.entry_price * (1 + D(str(sp.cfg.target_pct)) / 100) if sp.cfg.target_pct else None
-            acc.positions[(sp.cfg.exchange, sp.cfg.symbol)] = PaperPosition(t.id, t.quantity, t.entry_price, t.opened_at, D(0), stop, target, t.entry_price)
+            jump = trailing.jump_for(t.entry_price, sp.cfg.trailing_stop_pct) if (stop and sp.cfg.trailing_stop_pct) else None
+            # trailing progress is not persisted: after a restart the stop is re-derived and re-trails from the next prices
+            acc.positions[(sp.cfg.exchange, sp.cfg.symbol)] = PaperPosition(t.id, t.quantity, t.entry_price, t.opened_at, D(0), stop, target, t.entry_price,
+                                                                              jump, t.entry_price if jump else None, stop)
             opened += t.entry_price * t.quantity
         realized = self.db.scalar(select(func.coalesce(func.sum(PaperTrade.pnl), 0)).where(PaperTrade.status == "closed")) or D(0)
         acc.cash = acc.initial_cash + D(realized) - opened

@@ -118,3 +118,30 @@ def test_paused_strategy_does_not_trade(db, env, api):
     run(w.poll_candles())
     assert db.scalar(select(func.count()).select_from(Order)) == 0 and db.scalar(select(func.count()).select_from(TradeSignal)) == 0
     reg._MOCK = None
+
+
+def test_strategy_with_trailing_stop_places_a_trailing_bracket_and_the_api_shows_the_live_stop(db, env, api):
+    ins, _make, worker, price = env
+    reg._MOCK = None
+    broker = get_broker("mock")
+    asyncio.run(broker.authenticate())
+    cfg = {**STRATEGY, "name": "e2e trailing", "trailing_stop_pct": 1}
+    sid = api.post("/api/v1/strategies", json={"config": cfg}).json()["id"]
+    assert api.post(f"/api/v1/strategies/{sid}/activate").json()["status"] == "running"
+    candle(db, ins, 0, 99)
+    w = worker(START + timedelta(minutes=1)); w.refresh_specs()
+    end = candle(db, ins, 1, 102)
+    w.now = lambda: end + timedelta(seconds=5)
+    price(100, w.now().astimezone(timezone.utc))
+    assert run(w.poll_candles()) == 1
+    o = db.scalar(select(Order))
+    assert o.protection == "active" and o.trail_jump == D("1.0000") and o.stop_price == D("95.0000")   # 1% of the 100 reference
+    broker.set_price("1001", 104)                                  # +4 jumps (entry ~100) -> stop 99
+    # the execution worker's reconcile reads the bracket at the broker and records the raised stop
+    from app.core.config import Settings
+    from app.execution.service import ExecutionService
+    svc = ExecutionService(db, broker, settings=Settings(_env_file=None))
+    asyncio.run(svc.sync_order(o))
+    row = api.get("/api/v1/orders").json()["items"][0]
+    assert row["trail_jump"] == "1.0000" and D(row["current_stop"]) > D("95") and row["stop_price"] == "95.0000"
+    reg._MOCK = None

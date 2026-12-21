@@ -73,6 +73,10 @@ export default function StrategyBuilder() {
             <input id="sb-sl" type="number" step="0.1" className="form-control" value={cfg.stop_loss_pct ?? ""} onChange={(e) => set({ stop_loss_pct: num(e.target.value) })} /></div>
           <div className="col-md-3"><label className="form-label" htmlFor="sb-tg">Target %</label>
             <input id="sb-tg" type="number" step="0.1" className="form-control" value={cfg.target_pct ?? ""} onChange={(e) => set({ target_pct: num(e.target.value) })} /></div>
+          <div className="col-md-3"><label className="form-label" htmlFor="sb-tr">Trailing step %</label>
+            <input id="sb-tr" type="number" step="0.1" className="form-control" value={cfg.trailing_stop_pct ?? ""} disabled={!cfg.stop_loss_pct}
+              aria-describedby="sb-tr-help" onChange={(e) => set({ trailing_stop_pct: num(e.target.value) })} />
+            <div id="sb-tr-help" className="form-text">Raises the stop by this % of the entry price each time the price makes that much of a new high. Needs a stop-loss.</div></div>
           <div className="col-md-3"><label className="form-label" htmlFor="sb-sz">Position sizing</label>
             <select id="sb-sz" className="form-select" value={cfg.position_sizing.mode}
               onChange={(e) => set({ position_sizing: { ...cfg.position_sizing, mode: e.target.value as "fixed_qty" | "capital_pct" } })}>

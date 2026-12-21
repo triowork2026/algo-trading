@@ -15,7 +15,7 @@ export interface StrategyConfig {
   execution_mode: "paper" | "manual";
   entry: ConditionGroup | null; exit: ConditionGroup | null;
   python_timeframes: string[];
-  stop_loss_pct: number | null; target_pct: number | null;
+  stop_loss_pct: number | null; target_pct: number | null; trailing_stop_pct?: number | null;
   position_sizing: { mode: "fixed_qty" | "capital_pct"; value: number };
   predefined?: string | null;
 }

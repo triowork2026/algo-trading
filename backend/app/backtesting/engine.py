@@ -18,6 +18,7 @@ import pandas as pd
 
 from app.brokers.base import RawCandle
 from app.backtesting.costs import CostConfig, order_cost, slipped
+from app.execution import trailing
 from app.market_data.candles import resample
 from app.market_data.sessions import IST, MarketCalendar
 from app.strategies.evaluator import MarketData, evaluate
@@ -57,7 +58,7 @@ class Trade:
     exit_price: D
     costs: D
     pnl: D  # net of costs
-    exit_reason: str  # signal | stop_loss | target | end_of_data
+    exit_reason: str  # signal | stop_loss | trailing_stop | target | end_of_data
 
 
 @dataclass
@@ -91,6 +92,9 @@ def run_backtest(cfg: StrategyConfig, candles_1m: list[RawCandle], cal: MarketCa
     curve: list[tuple[datetime, D]] = []
     pending: str | None = None  # BUY | SELL to execute at next open
 
+    def stop_reason(p) -> str:
+        return "trailing_stop" if p.get("jump") and p["stop0"] is not None and p["stop"] > p["stop0"] else "stop_loss"
+
     def close(ts, raw_price, reason):
         nonlocal cash, pos
         px = slipped(costs, "SELL", raw_price)
@@ -112,7 +116,9 @@ def run_backtest(cfg: StrategyConfig, candles_1m: list[RawCandle], cal: MarketCa
                 cash -= px * qty + cost
                 pos = dict(qty=qty, entry_price=px, entry_ts=c.ts, entry_cost=cost,
                            stop=px * (1 - D(str(cfg.stop_loss_pct)) / 100) if cfg.stop_loss_pct else None,
-                           target=px * (1 + D(str(cfg.target_pct)) / 100) if cfg.target_pct else None)
+                           target=px * (1 + D(str(cfg.target_pct)) / 100) if cfg.target_pct else None,
+                           jump=trailing.jump_for(px, cfg.trailing_stop_pct) if cfg.trailing_stop_pct else None, ref=px, stop0=None)
+                pos["stop0"] = pos["stop"]
             else:
                 warnings.append(f"{c.ts.isoformat()}: BUY skipped (insufficient cash or zero quantity)")
         elif pending == "SELL" and pos is not None:
@@ -121,13 +127,16 @@ def run_backtest(cfg: StrategyConfig, candles_1m: list[RawCandle], cal: MarketCa
         # 2) stop / target on this candle (not on the entry candle's pre-entry range: entry at open, so full range applies)
         if pos is not None:
             if pos["stop"] is not None and o <= pos["stop"]:
-                close(c.ts, o, "stop_loss")
+                close(c.ts, o, stop_reason(pos))
             elif pos["stop"] is not None and l <= pos["stop"]:
-                close(c.ts, pos["stop"], "stop_loss")
+                close(c.ts, pos["stop"], stop_reason(pos))
             elif pos["target"] is not None and o >= pos["target"]:
                 close(c.ts, o, "target")
             elif pos["target"] is not None and h >= pos["target"]:
                 close(c.ts, pos["target"], "target")
+        # 2b) trailing: raise the stop from this candle's high; it applies from the NEXT candle (no look-ahead inside a bar)
+        if pos is not None and pos.get("jump") and pos["stop"] is not None:
+            pos["stop"], pos["ref"] = trailing.advance(pos["stop"], pos["ref"], h, pos["jump"])
         # 3) mark to market at close
         curve.append((c.ts, cash + (cl * pos["qty"] if pos else D(0))))
         # 4) decide using only candles complete at this candle's END; executes next candle

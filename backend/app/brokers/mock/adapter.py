@@ -126,11 +126,15 @@ class MockBroker(BrokerAdapter):
         """Test/demo hook: move the simulated market."""
         self._prices[broker_token] = float(price)
 
-    async def place_bracket(self, req: OrderRequest, stop_price: Decimal, target_price: Decimal) -> str:
+    async def place_bracket(self, req: OrderRequest, stop_price: Decimal, target_price: Decimal,
+                            trailing_jump: Decimal | None = None) -> str:
         if not (0 < stop_price < target_price):
             raise BrokerError("invalid bracket prices")
+        if trailing_jump is not None and trailing_jump <= 0:
+            raise BrokerError("invalid trailing jump")
         oid = await self.place_order(req)  # honours the failure hooks; entry may fill immediately
         self._brackets[oid] = {"stop": stop_price, "target": target_price, "token": req.broker_token,
+                               "jump": trailing_jump, "ref": self._orders[oid].avg_price or req.price,
                                "legs": {"TARGET_LEG": ["OPEN", 0, None], "STOP_LOSS_LEG": ["OPEN", 0, None]}}
         return oid
 
@@ -142,6 +146,9 @@ class MockBroker(BrokerAdapter):
         px = _px(self._prices[b["token"]])
         hit = "STOP_LOSS_LEG" if px <= b["stop"] else "TARGET_LEG" if px >= b["target"] else None
         if hit is None:
+            if b.get("jump") and b.get("ref"):   # stepped trailing (same rule as execution/trailing.py): new highs raise the stop
+                from app.execution.trailing import advance
+                b["stop"], b["ref"] = advance(b["stop"], b["ref"], px, b["jump"])
             return
         fill = px if hit == "STOP_LOSS_LEG" else b["target"]   # stop = market (may gap below trigger); target = limit
         exit_ = OrderInfo(f"M{next(self._ids):06d}", "OPEN", "SELL", entry.quantity, 0, None, "bracket-leg", b["token"])

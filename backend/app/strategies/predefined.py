@@ -24,7 +24,7 @@ def _val(v):
 
 
 def build(key: str, exchange: str, symbol: str, sizing: dict, params: dict | None = None,
-          stop_loss_pct=None, target_pct=None, execution_mode="paper") -> StrategyConfig:
+          stop_loss_pct=None, target_pct=None, execution_mode="paper", trailing_stop_pct=None) -> StrategyConfig:
     if key not in PREDEFINED:
         raise ValueError(f"unknown predefined strategy {key!r}")
     p = {**PREDEFINED[key]["params"], **(params or {})}
@@ -42,4 +42,4 @@ def build(key: str, exchange: str, symbol: str, sizing: dict, params: dict | Non
         "kind": "predefined", "predefined": key, "name": f"{PREDEFINED[key]['label']} {symbol} {tf}",
         "exchange": exchange, "symbol": symbol, "execution_mode": execution_mode,
         "entry": {"op": "AND", "conditions": [e]}, "exit": {"op": "AND", "conditions": [x]},
-        "position_sizing": sizing, "stop_loss_pct": stop_loss_pct, "target_pct": target_pct})
+        "position_sizing": sizing, "stop_loss_pct": stop_loss_pct, "target_pct": target_pct, "trailing_stop_pct": trailing_stop_pct})

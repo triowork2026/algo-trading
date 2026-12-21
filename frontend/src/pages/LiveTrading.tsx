@@ -12,7 +12,7 @@ function PreviewBox({ p }: { p: Preview }) {
       {p.quantity !== undefined && <div>Quantity: <b>{p.quantity}</b></div>}
       {!p.gate.allowed && <div className="text-danger">Compliance gate: {p.gate.missing.join("; ")}</div>}
       {p.risk.violations.map((v) => <div key={v.code} className="text-danger">{v.code}: {v.msg}</div>)}
-      {p.stop_price && p.target_price && <div>Protective orders: stop-loss <b>{Number(p.stop_price)}</b> / target <b>{Number(p.target_price)}</b> (cancel each other when one fills)</div>}
+      {p.stop_price && p.target_price && <div>Protective orders: stop-loss <b>{Number(p.stop_price)}</b> / target <b>{Number(p.target_price)}</b> {p.trail_jump && <> with a trailing step of <b>{Number(p.trail_jump)}</b></>} (cancel each other when one fills)</div>}
       {(p.protection_problems ?? []).map((x) => <div key={x} className="text-danger">Protection: {x}</div>)}
       {p.expired && <div className="text-danger">Signal expired.</div>}
       <div className={p.can_submit ? "pnl-up" : "pnl-down"}>{p.can_submit ? "Passes compliance gate and risk checks." : "Would be blocked."}</div>

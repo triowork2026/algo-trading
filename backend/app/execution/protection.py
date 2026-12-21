@@ -43,6 +43,19 @@ def validate_protection(side: str, entry: D, stop: D | None, target: D | None) -
     return out
 
 
+def validate_trailing(entry: D, stop: D | None, target: D | None, jump: D | None) -> list[str]:
+    """A trailing stop rides on a bracket: it needs stop and target, a positive jump, and room between entry and target."""
+    if jump is None:
+        return []
+    if stop is None or target is None:
+        return ["a trailing stop needs a stop-loss and a target"]
+    if jump <= 0:
+        return ["trailing jump must be positive"]
+    if entry > 0 and target > entry and jump >= target - entry:
+        return ["trailing jump must be smaller than the distance from entry to target"]
+    return []
+
+
 def marketable_limit(ref: D, tick: D, buffer_pct: float) -> D:
     """Entry LIMIT price that behaves like a market order with bounded slippage (brackets need a limit entry)."""
     return quantize(ref * (1 + D(str(buffer_pct)) / 100), tick)

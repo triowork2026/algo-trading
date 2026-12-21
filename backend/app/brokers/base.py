@@ -158,7 +158,8 @@ class BrokerAdapter(ABC):
     # --- bracket (entry + broker-resident stop-loss and target, one-cancels-other). Optional capability.
     supports_brackets = False
 
-    async def place_bracket(self, req: "OrderRequest", stop_price: Decimal, target_price: Decimal) -> str:
+    async def place_bracket(self, req: "OrderRequest", stop_price: Decimal, target_price: Decimal,
+                            trailing_jump: Decimal | None = None) -> str:
         raise BrokerError(f"{getattr(self, 'name', 'broker')} does not support bracket orders")
 
     async def get_bracket(self, broker_order_id: str) -> "BracketInfo":

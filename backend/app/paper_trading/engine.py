@@ -5,6 +5,7 @@ from datetime import datetime
 from decimal import Decimal as D
 
 from app.backtesting.costs import CostConfig, order_cost, slipped
+from app.execution import trailing
 from app.market_data.sessions import IST, MarketCalendar
 from app.risk.engine import OrderIntent, RiskContext, RiskDecision, RiskLimits, validate
 from app.strategies.evaluator import SignalResult
@@ -23,6 +24,9 @@ class PaperPosition:
     stop: D | None
     target: D | None
     last_price: D
+    trail_jump: D | None = None   # stepped trailing stop (see execution/trailing.py)
+    trail_ref: D | None = None
+    stop0: D | None = None        # the initial stop: a stop above it was raised by trailing
 
 
 @dataclass
@@ -34,7 +38,7 @@ class ClosedTrade:
     exit_price: D
     pnl: D  # net of costs
     costs: D
-    reason: str  # signal | stop_loss | target
+    reason: str  # signal | stop_loss | trailing_stop | target
     entry_ts: datetime
     exit_ts: datetime
 
@@ -45,7 +49,7 @@ class PaperAccount:
         self.positions: dict[Key, PaperPosition] = {}
         self.closed: list[ClosedTrade] = []
 
-    def buy(self, key: Key, qty: int, ltp: D, ts: datetime, stop_pct=None, target_pct=None) -> PaperPosition:
+    def buy(self, key: Key, qty: int, ltp: D, ts: datetime, stop_pct=None, target_pct=None, trail_pct=None) -> PaperPosition:
         px = slipped(self.costs, "BUY", ltp)
         cost = order_cost(self.costs, "BUY", qty, px)
         if px * qty + cost > self.cash:
@@ -62,6 +66,10 @@ class PaperAccount:
             p.stop = p.avg_price * (1 - D(str(stop_pct)) / 100)
         if target_pct:
             p.target = p.avg_price * (1 + D(str(target_pct)) / 100)
+        if stop_pct:
+            p.stop0 = p.stop
+        if stop_pct and trail_pct:
+            p.trail_jump, p.trail_ref = trailing.jump_for(p.avg_price, trail_pct), p.avg_price
         return p
 
     def sell(self, key: Key, qty: int, ltp: D, ts: datetime, reason: str, at_exact: bool = False) -> ClosedTrade:
@@ -89,9 +97,12 @@ class PaperAccount:
             return None
         p.last_price = price
         if p.stop is not None and price <= p.stop:
-            return self.sell(key, p.qty, price, ts, "stop_loss")
+            trailed = p.trail_jump is not None and p.stop0 is not None and p.stop > p.stop0
+            return self.sell(key, p.qty, price, ts, "trailing_stop" if trailed else "stop_loss")
         if p.target is not None and price >= p.target:
             return self.sell(key, p.qty, price, ts, "target")
+        if p.trail_jump is not None and p.stop is not None:   # checked after the exits: a new high raises the stop for later ticks
+            p.stop, p.trail_ref = trailing.advance(p.stop, p.trail_ref, price, p.trail_jump)
         return None
 
     def unrealized(self) -> D:
@@ -150,7 +161,7 @@ class PaperTrader:
         self.recent.setdefault(key, []).append((idempotency_key, res.action, qty, now))
         try:
             if res.action == "BUY":
-                pos = self.account.buy(key, qty, ltp, now, cfg.stop_loss_pct, cfg.target_pct)
+                pos = self.account.buy(key, qty, ltp, now, cfg.stop_loss_pct, cfg.target_pct, cfg.trailing_stop_pct)
                 return Outcome("filled", decision, position=pos)
             return Outcome("filled", decision, closed=self.account.sell(key, qty, ltp, now, "signal"))
         except ValueError as e:

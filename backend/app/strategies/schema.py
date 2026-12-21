@@ -85,11 +85,15 @@ class StrategyConfig(Strict):
     python_timeframes: list[Timeframe] = Field(default_factory=list)
     stop_loss_pct: float | None = Field(default=None, gt=0, lt=100)
     target_pct: float | None = Field(default=None, gt=0, lt=1000)
+    # Stepped trailing stop: the stop rises by this % of the entry price each time the price makes that much of a new high. Needs stop_loss_pct.
+    trailing_stop_pct: float | None = Field(default=None, gt=0, lt=100)
     position_sizing: PositionSizing
     predefined: str | None = None
 
     @model_validator(mode="after")
     def _logic(self):
+        if self.trailing_stop_pct is not None and self.stop_loss_pct is None:
+            raise ValueError("trailing_stop_pct needs stop_loss_pct (the trailing stop starts from it)")
         if self.kind == "python":
             if not self.python_timeframes:
                 raise ValueError("python strategies must declare python_timeframes")

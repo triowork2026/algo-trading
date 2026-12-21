@@ -189,6 +189,7 @@ class Order(Base):
     # Protective bracket (broker-resident stop-loss + target). protection: none|pending|active|target_hit|stop_hit|cancelled|unprotected
     stop_price: Mapped[Decimal | None] = mapped_column(Money)
     target_price: Mapped[Decimal | None] = mapped_column(Money)
+    trail_jump: Mapped[Decimal | None] = mapped_column(Money)   # rupee step by which the broker trails the stop (None = fixed stop)
     protection: Mapped[str] = mapped_column(String(12), default="none", server_default="none", index=True)
     legs: Mapped[dict] = mapped_column(JsonType, default=dict)
     created_at: Mapped[datetime] = _now()

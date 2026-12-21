@@ -41,7 +41,7 @@ export default function Orders() {
     { key: "quantity", header: "Qty", render: (o) => `${o.filled_quantity}/${o.quantity}` },
     { key: "price", header: "Price", render: (o) => o.avg_fill_price ?? o.price ?? "MKT" },
     { key: "status", header: "Status", render: (o) => <span className={`badge text-bg-${o.status === "FILLED" ? "success" : o.needs_attention ? "danger" : ["REJECTED", "CANCELLED"].includes(o.status) ? "secondary" : "info"}`}>{o.status}</span> },
-    { key: "protection", header: "Protection", value: (o) => o.protection ?? "none", render: (o) => <ProtectionBadge state={o.protection} stop={o.stop_price} target={o.target_price} /> },
+    { key: "protection", header: "Protection", value: (o) => o.protection ?? "none", render: (o) => <ProtectionBadge state={o.protection} stop={o.stop_price} target={o.target_price} trail={o.trail_jump} current={o.current_stop} /> },
     { key: "act", header: "", render: (o) => !ACTIVE.includes(o.status) ? null : o.status === "UNKNOWN" ? (
       <button className="btn btn-sm btn-outline-danger" disabled={busy} onClick={() => { setBoid(""); setDlg({ kind: "not_placed", o }); }}>Resolve…</button>
     ) : (

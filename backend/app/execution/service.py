@@ -94,7 +94,8 @@ class ExecutionService:
             recent_orders=recent)
 
     def preview(self, user: User, acc: BrokerAccount, ins: Instrument, side: str, quantity: int, price: D | None,
-                key: str, mode: str, stop_price: D | None = None, target_price: D | None = None) -> dict:
+                key: str, mode: str, stop_price: D | None = None, target_price: D | None = None,
+                trail_jump: D | None = None) -> dict:
         """Dry run of gate + risk (+ protective-order sanity). No side effects."""
         rs = risk_service.get_settings(self.db, user)
         gate = compliance.check(rs.compliance, self.settings, self.target, mode)
@@ -109,6 +110,9 @@ class ExecutionService:
             if not self.broker.supports_brackets:
                 problems.append("this broker environment cannot hold protective orders (Dhan sandbox has no Super Orders)")
             problems += prot.validate_protection(side, ref, stop_price, target_price)
+            problems += prot.validate_trailing(ref, stop_price, target_price, trail_jump)
+        elif trail_jump is not None:
+            problems.append("a trailing stop needs a stop-loss and a target")
         return {"target": self.target, "gate": {"allowed": gate.allowed, "missing": gate.missing},
                 "risk": {"approved": d.approved, "violations": [{"code": v.code, "msg": v.msg} for v in d.violations]},
                 "protection_problems": problems,
@@ -118,7 +122,8 @@ class ExecutionService:
     # ------------------------------------------------------------ submit
     async def submit(self, user: User, ins: Instrument, side: str, quantity: int, *, key: str, source: str,
                      order_type: str = "MARKET", price: D | None = None, signal: TradeSignal | None = None,
-                     product: str = "CNC", stop_price: D | None = None, target_price: D | None = None) -> Order:
+                     product: str = "CNC", stop_price: D | None = None, target_price: D | None = None,
+                     trail_jump: D | None = None) -> Order:
         existing = self.db.scalar(select(Order).where(Order.idempotency_key == key))
         if existing:
             return existing  # idempotent: same key never reaches the broker twice
@@ -132,7 +137,9 @@ class ExecutionService:
             raise ExecutionBlocked("compliance", ["COMPLIANCE_GATE"], "compliance gate: " + "; ".join(gate.missing))
         protect = stop_price is not None or target_price is not None
         if protect:
-            order_type, price, stop_price, target_price = self._prepare_protection(ins, side, order_type, price, stop_price, target_price)
+            order_type, price, stop_price, target_price, trail_jump = self._prepare_protection(ins, side, order_type, price, stop_price, target_price, trail_jump)
+        elif trail_jump is not None:
+            raise ExecutionBlocked("protect", ["BAD_PROTECTION"], "a trailing stop needs a stop-loss and a target")
         try:
             acc = await self.ensure_account(user)  # identity verified before trading
             healthy = True
@@ -150,7 +157,8 @@ class ExecutionService:
 
         order = Order(idempotency_key=key, broker_account_id=acc.id, instrument_id=ins.id, signal_id=signal.id if signal else None,
                       side=side, order_type=order_type, quantity=quantity, price=price if order_type == "LIMIT" else None,
-                      status="PENDING", stop_price=stop_price, target_price=target_price, protection="pending" if protect else "none", legs={})
+                      status="PENDING", stop_price=stop_price, target_price=target_price, trail_jump=trail_jump,
+                      protection="pending" if protect else "none", legs={})
         self.db.add(order)
         try:
             self.db.flush()
@@ -172,7 +180,7 @@ class ExecutionService:
                 raise
         req = OrderRequest(ins.broker_token, ins.exchange, side, quantity, order_type, price, product, tag=key)
         try:
-            oid = await (self.broker.place_bracket(req, stop_price, target_price) if protect else self.broker.place_order(req))
+            oid = await (self.broker.place_bracket(req, stop_price, target_price, trail_jump) if protect else self.broker.place_order(req))
         except BrokerTimeout as e:
             order.status = "UNKNOWN"
             self._event(order, "submit_timeout", error=str(e)[:200])
@@ -253,7 +261,7 @@ class ExecutionService:
         return True
 
     # ------------------------------------------------------------ protective (bracket) orders
-    def _prepare_protection(self, ins, side, order_type, price, stop, target):
+    def _prepare_protection(self, ins, side, order_type, price, stop, target, trail_jump=None):
         if not self.broker.supports_brackets:
             raise ExecutionBlocked("protect", ["NO_BRACKET_SUPPORT"],
                                    "this broker environment cannot hold protective orders; nothing was sent (the Dhan sandbox has no Super Orders)")
@@ -266,10 +274,11 @@ class ExecutionService:
             raise ExecutionBlocked("protect", ["NO_PRICE"], "a bracket entry needs a price")
         stop = prot.quantize(stop, ins.tick_size) if stop is not None else None
         target = prot.quantize(target, ins.tick_size) if target is not None else None
-        problems = prot.validate_protection(side, price, stop, target)
+        trail_jump = prot.quantize(trail_jump, ins.tick_size) if trail_jump is not None else None
+        problems = prot.validate_protection(side, price, stop, target) + prot.validate_trailing(price, stop, target, trail_jump)
         if problems:
             raise ExecutionBlocked("protect", ["BAD_PROTECTION"], "; ".join(problems))
-        return order_type, price, stop, target
+        return order_type, price, stop, target, trail_jump
 
     def _held_for(self, order: Order) -> int:
         p = self.db.scalar(select(Position).where(Position.broker_account_id == order.broker_account_id,

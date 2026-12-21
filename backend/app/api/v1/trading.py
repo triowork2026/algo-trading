@@ -17,7 +17,7 @@ from app.brokers.registry import get_broker
 from app.core.config import get_settings
 from app.database.session import get_db
 from app.execution import compliance
-from app.execution.auto import protection_for, quantity_for
+from app.execution.auto import protection_for, quantity_for, trail_jump_for
 from app.execution.service import ExecutionBlocked, ExecutionService
 from app.models import (AuditLog, Instrument, Order, OrderEvent, Position, Strategy, StrategyVersion, Trade,
                         TradeSignal, User)
@@ -53,6 +53,12 @@ def call(db: Session, fn):
         raise HTTPException(502, f"broker error: {str(e)[:200]}") from None
 
 
+def _current_stop(o: Order) -> str | None:
+    """The stop as the broker holds it now (it moves when trailing); falls back to the stop we placed."""
+    trig = ((o.legs or {}).get("STOP_LOSS_LEG") or {}).get("trigger")
+    return trig or (str(o.stop_price) if o.stop_price is not None else None)
+
+
 def _order_dict(o: Order, ins: Instrument | None = None, events: list[OrderEvent] | None = None) -> dict:
     d = {"id": str(o.id), "symbol": f"{ins.exchange}:{ins.symbol}" if ins else None, "side": o.side, "type": o.order_type,
          "quantity": o.quantity, "filled_quantity": o.filled_quantity, "price": str(o.price) if o.price is not None else None,
@@ -61,6 +67,8 @@ def _order_dict(o: Order, ins: Instrument | None = None, events: list[OrderEvent
          "needs_attention": o.status == "UNKNOWN" or o.protection == "unprotected",
          "stop_price": str(o.stop_price) if o.stop_price is not None else None,
          "target_price": str(o.target_price) if o.target_price is not None else None,
+         "trail_jump": str(o.trail_jump) if o.trail_jump is not None else None,
+         "current_stop": _current_stop(o),
          "protection": o.protection, "legs": o.legs or {}}
     if events is not None:
         d["events"] = [{"type": e.event_type, "payload": e.payload, "at": e.created_at.isoformat()} for e in events]
@@ -333,16 +341,18 @@ def preview_signal(sid: str, user: User = Depends(current_user), db: Session = D
         qty = quantity_for(db, user, svc, ins, sig, svc.held_qty(acc, ins.id))
         try:
             stop, target = protection_for(db, svc, ins, sig)
+            jump = trail_jump_for(db, svc, ins, sig) if stop is not None else None
         except ExecutionBlocked as e:
-            stop = target = None
+            stop = target = jump = None
             out_problem = str(e)
         else:
             out_problem = None
-        out = svc.preview(user, acc, ins, sig.side, max(qty, 1), None, sig.dedupe_key, "manual", stop, target)
+        out = svc.preview(user, acc, ins, sig.side, max(qty, 1), None, sig.dedupe_key, "manual", stop, target, jump)
         if out_problem:
             out["protection_problems"].append(out_problem)
             out["can_submit"] = False
-        out.update(quantity=qty, signal=_signal_dict(db, sig), stop_price=str(stop) if stop else None, target_price=str(target) if target else None)
+        out.update(quantity=qty, signal=_signal_dict(db, sig), stop_price=str(stop) if stop else None, target_price=str(target) if target else None,
+                   trail_jump=str(jump) if jump else None)
         if sig.status != "new":
             out["can_submit"] = False
         if _signal_dict(db, sig)["expired"]:
@@ -375,8 +385,9 @@ def approve_signal(sid: str, b: ConfirmIn, user: User = Depends(current_user), d
         if qty <= 0:
             raise ExecutionBlocked("sizing", ["NO_QUANTITY"], "quantity resolves to zero (no price or nothing held)")
         stop, target = protection_for(db, svc, ins, sig)
+        jump = trail_jump_for(db, svc, ins, sig) if stop is not None else None
         o = await svc.submit(user, ins, sig.side, qty, key=sig.dedupe_key, source="manual", signal=sig,
-                             stop_price=stop, target_price=target)
+                             stop_price=stop, target_price=target, trail_jump=jump)
         sig.status = "submitted"
         db.commit()
         return _order_dict(o, ins)
@@ -407,7 +418,8 @@ def list_positions(user: User = Depends(current_user), db: Session = Depends(get
         bo = db.scalar(select(Order).where(Order.broker_account_id == p.broker_account_id, Order.instrument_id == i.id, Order.protection != "none")
                        .order_by(Order.created_at.desc()).limit(1))
         out.append({"protection": bo.protection if bo else "none", "stop_price": str(bo.stop_price) if bo and bo.stop_price else None,
-                    "target_price": str(bo.target_price) if bo and bo.target_price else None, "id": str(p.id), "symbol": f"{i.exchange}:{i.symbol}", "quantity": p.quantity, "avg_price": str(p.avg_price),
+                    "target_price": str(bo.target_price) if bo and bo.target_price else None,
+                    "trail_jump": str(bo.trail_jump) if bo and bo.trail_jump else None, "current_stop": _current_stop(bo) if bo else None, "id": str(p.id), "symbol": f"{i.exchange}:{i.symbol}", "quantity": p.quantity, "avg_price": str(p.avg_price),
                     "last_price": str(px[0]) if px else None,
                     "unrealized_pnl": str((px[0] - p.avg_price) * p.quantity) if px else None,
                     "realized_pnl": str(p.realized_pnl), "reconciled_at": p.reconciled_at.isoformat() if p.reconciled_at else None})

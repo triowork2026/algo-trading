@@ -54,6 +54,7 @@ class PredefinedIn(BaseModel):
     params: dict[str, Any] | None = None
     stop_loss_pct: float | None = None
     target_pct: float | None = None
+    trailing_stop_pct: float | None = None
 
 
 # ---- builder
@@ -73,7 +74,7 @@ def list_predefined(user: User = Depends(current_user)):
 def build_predefined(body: PredefinedIn, user: User = Depends(current_user)):
     try:
         cfg = predefined.build(body.key, body.exchange, body.symbol, body.position_sizing, body.params,
-                               body.stop_loss_pct, body.target_pct)
+                               body.stop_loss_pct, body.target_pct, trailing_stop_pct=body.trailing_stop_pct)
     except (ValueError, ValidationError) as e:
         raise HTTPException(422, str(e)) from None
     return cfg.model_dump(mode="json")
