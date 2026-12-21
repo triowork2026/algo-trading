@@ -36,6 +36,16 @@ class Settings(BaseSettings):
                 raise RuntimeError("ENCRYPTION_KEY must be set in production")
             if not self.cookie_secure:
                 raise RuntimeError("COOKIE_SECURE must be true in production")
+            if len(self.secret_key) < 32:
+                raise RuntimeError("SECRET_KEY must be at least 32 characters in production")
+            if self.demo_mode:
+                raise RuntimeError("DEMO_MODE must be false in production (demo data must never appear in real views)")
+            if self.live_trading_enabled and self.broker != "dhan":
+                raise RuntimeError("LIVE_TRADING_ENABLED requires a real broker (BROKER=dhan)")
+            if self.broker == "dhan" and not (self.dhan_client_id and self.dhan_access_token):
+                raise RuntimeError("BROKER=dhan requires DHAN_CLIENT_ID and DHAN_ACCESS_TOKEN")
+            if self.postback_secret and len(self.postback_secret) < 24:
+                raise RuntimeError("POSTBACK_SECRET must be at least 24 characters")
 
 
 @lru_cache

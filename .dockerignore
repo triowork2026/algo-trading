@@ -1,8 +1,17 @@
+# Secrets and local state must never enter an image layer (patterns are root-relative unless prefixed **/)
+**/.env
+**/.env.*
+!**/.env.example
+**/*.pem
+**/*.key
 **/node_modules
 **/.venv
 **/__pycache__
+**/.pytest_cache
 **/dist
-.env
 .git
+.github
+backend/tests
+backups
 src
 test

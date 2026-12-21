@@ -1,0 +1,33 @@
+# Operations runbook
+
+For the single operator. Nothing here is legal or regulatory advice; confirm broker and exchange requirements with your broker.
+
+## Daily
+1. Open **System Monitoring**: no alerts, execution worker healthy, no UNKNOWN orders.
+2. Before the session: check the broker token is valid (Dhan access tokens expire; see BROKER_SETUP.md) and the kill switch is off only if you intend to trade.
+3. After the session: **Orders** → *Reconcile with broker*; **Positions** should match the broker's own screen.
+
+## Incidents
+| Situation | Action |
+|---|---|
+| Order shows **UNKNOWN** | The broker did not confirm. The app never resends. Open the broker's own order screen. Not there → *Resolve → never placed*. There → *Resolve → exists* and enter the broker order id. Never guess. |
+| Something looks wrong / runaway strategy | **Risk → Activate kill switch**. It blocks new entries and pauses manual/auto strategies. It does not cancel orders or close positions: do that deliberately (Orders → Cancel, Positions → Exit). |
+| Execution worker alert (stale heartbeat) | `docker compose logs --tail=100 execution-worker`; `docker compose restart execution-worker`. Run *Reconcile with broker* afterwards. |
+| Broker errors 502 | Check broker status and token. Existing orders stay as they are; reconcile when the broker is back. |
+| Token expired | Generate a new token at the broker, edit `.env`, `docker compose up -d backend execution-worker`. Never paste tokens into chat, tickets or logs. |
+| Suspected leaked token/secret | Revoke at the broker first, then rotate `.env`, restart, and review **Audit log**. |
+| Database damage | Stop app (`docker compose stop backend execution-worker`), `deployment/scripts/restore.sh`, then reconcile orders/positions: the broker is the source of truth. |
+
+## Backups
+Cron: `30 18 * * * /opt/algotrade/deployment/scripts/backup.sh`. Copy `backups/` off the server. Do a test restore on a scratch host at least once before going live and after any schema change.
+
+## Go-live checklist (production money). All must be true.
+- [ ] Paper trading and Dhan **sandbox** runs behaved correctly for an agreed period, including a deliberate timeout/UNKNOWN drill.
+- [ ] Broker confirmed in writing what is permitted for API trading on your account (static IP requirement, algo/API rules, auto vs manual).
+- [ ] Static IP registered with the broker and recorded under Risk → compliance checklist; operator acknowledgement recorded.
+- [ ] For automatic strategies: written broker confirmation reference recorded, algo registration status set.
+- [ ] Every risk limit set (the engine blocks entries while any is unset); limits are small for the first live days.
+- [ ] A real live price feed exists (**not built yet**: with BROKER=dhan, orders are blocked as STALE_PRICE). Do not go live until this is implemented and verified.
+- [ ] Live protective stop/target orders (**not built yet**): manage exits manually or with Exit.
+- [ ] `deployment/scripts/preflight.sh` passes; backups tested; the kill-switch drill done once.
+- [ ] Then, and only then, set `LIVE_TRADING_ENABLED=true`, `DHAN_ENV=production` with the production token, restart, and verify **System Monitoring** shows target `production`.
